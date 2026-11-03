@@ -784,7 +784,7 @@ async def lifespan(app: FastAPI):
     # Check (and warm up) the recognizer's Python in the background now, not when Record is
     # pressed: on a cold start that import alone took a minute or more before the recording
     # itself started loading its models.
-    asyncio.get_running_loop().create_task(check_recorder(S.load_settings().get("engine") or "whisper"))
+    asyncio.get_running_loop().create_task(warm_up(S.load_settings().get("engine") or "whisper"))
     yield
     if recorder.active:
         print("Stopping the running recording (finalizing, please wait)...")
@@ -869,6 +869,38 @@ async def status():
 
 
 _recorder_checks: dict[tuple[str, str], asyncio.Task] = {}   # (python, module) → check; successes kept
+
+
+# Windows build: the model files the recorder loads, by engine (Hugging Face cache folders).
+WARM_MODELS = {"parakeet": ["models--istupakov--parakeet-tdt-0.6b-v3-onnx"],
+               "whisper": ["models--mobiuslabsgmbh--faster-whisper-large-v3-turbo"],
+               "speaker": ["models--speechbrain--spkrec-ecapa-voxceleb"]}
+
+
+def _read_model_files(engine: str) -> int:
+    """Read the recorder's model files once, so Windows keeps them in its file cache: after a
+    reboot, loading them from a cold disk took 2+ minutes while the call was already going."""
+    hub_dir = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
+    dirs = [hub_dir / d for d in WARM_MODELS.get(engine, []) + WARM_MODELS["speaker"]]
+    dirs.append(Path(os.environ.get("TORCH_HOME", Path.home() / ".cache" / "torch")) / "hub")   # Silero VAD
+    total = 0
+    for d in dirs:
+        for f in (d.rglob("*") if d.exists() else []):
+            try:
+                if f.is_file():
+                    with open(f, "rb") as fh:
+                        while chunk := fh.read(8 << 20):
+                            total += len(chunk)
+            except OSError:
+                pass
+    return total
+
+
+async def warm_up(engine: str):
+    await check_recorder(engine)                                   # Python libraries
+    t0 = time.time()
+    n = await asyncio.to_thread(_read_model_files, engine)         # model files
+    print(f"[warm-up] {n / 1e6:.0f} MB of models read in {time.time() - t0:.1f} s")
 
 
 @app.get("/api/check-recorder")

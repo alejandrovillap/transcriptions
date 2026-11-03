@@ -25,11 +25,13 @@ import logging
 import os
 import queue
 import re
+import socket
 import subprocess
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
 import winreg
@@ -122,11 +124,13 @@ _com_ready = threading.local()
 _wasapi_failed = [False]
 
 
-def _capturing_processes() -> list[str]:
+def _capturing_processes_here() -> list[str]:
     """Executable names (lower-case) with an ACTIVE capture session on any active microphone,
-    from the Windows audio engine. Empty if pycaw/comtypes are missing or the query fails."""
+    from the Windows audio engine. Empty if pycaw/comtypes are missing or the query fails.
+    COM through comtypes can crash the process (access violation when a COM pointer is
+    released by the garbage collector), so the watcher runs this in a helper process
+    (MicSessions); only --status and the helper itself call it directly."""
     try:
-        from ctypes import POINTER, cast
         import comtypes
         import psutil
         from comtypes import CLSCTX_ALL
@@ -137,8 +141,10 @@ def _capturing_processes() -> list[str]:
         names = []
         devices = AudioUtilities.GetDeviceEnumerator().EnumAudioEndpoints(1, 1)   # capture, active
         for i in range(devices.GetCount()):
-            mgr = cast(devices.Item(i).Activate(IAudioSessionManager2._iid_, CLSCTX_ALL, None),
-                       POINTER(IAudioSessionManager2))
+            # QueryInterface, not ctypes.cast: cast made a second Python object for the same COM
+            # pointer, both released it, and the process crashed (access violation).
+            unk = devices.Item(i).Activate(IAudioSessionManager2._iid_, CLSCTX_ALL, None)
+            mgr = unk.QueryInterface(IAudioSessionManager2)
             sessions = mgr.GetSessionEnumerator()
             for j in range(sessions.GetCount()):
                 ctl = sessions.GetSession(j)
@@ -157,6 +163,70 @@ def _capturing_processes() -> list[str]:
             _wasapi_failed[0] = True
             log.warning("microphone sessions (WASAPI) unavailable, using the registry only: %s", e)
         return []
+
+
+class MicSessions:
+    """`call_watcher.py --mic-sessions` in a child process prints the capturing processes as a
+    JSON line every second; a crash there is logged and the helper restarted, never the watcher.
+    While it restarts, the last answer stands (STALE_SEC), so a restart never looks like the
+    call ending (stop_after_sec)."""
+    STALE_SEC = 20
+
+    def __init__(self):
+        self.names: list[str] = []
+        self.at = 0.0
+        self.disabled = False
+        threading.Thread(target=self._run, daemon=True, name="mic-sessions").start()
+
+    def _run(self):
+        python = Path(sys.executable.replace("pythonw.exe", "python.exe"))
+        crashes = 0
+        while True:
+            t0 = time.time()
+            try:
+                proc = subprocess.Popen([str(python), "-u", str(Path(__file__).resolve()), "--mic-sessions"],
+                                        cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW,
+                                        text=True, encoding="utf-8")
+                for line in proc.stdout:
+                    try:
+                        self.names, self.at = json.loads(line), time.time()
+                    except ValueError:
+                        pass
+                rc = proc.wait()
+            except OSError as e:
+                rc = str(e)
+            if rc == 3:                       # pycaw/comtypes missing: registry only
+                self.disabled = True
+                log.warning("microphone sessions (WASAPI) unavailable, using the registry only")
+                return
+            crashes = crashes + 1 if time.time() - t0 < 60 else 1
+            log.warning("microphone-sessions helper exited (%s); restarting it", rc)
+            time.sleep(min(30, 2 * crashes))
+
+    def current(self) -> list[str]:
+        return self.names if time.time() - self.at < self.STALE_SEC else []
+
+
+def mic_sessions_loop():
+    """--mic-sessions: the helper process (see MicSessions)."""
+    try:
+        import comtypes  # noqa: F401
+        import pycaw  # noqa: F401
+    except ImportError:
+        sys.exit(3)
+    while True:
+        print(json.dumps(_capturing_processes_here()), flush=True)   # parent gone: OSError → exit
+        time.sleep(1)
+
+
+_mic_sessions: MicSessions | None = None   # started by the watcher; None = query in this process
+
+
+def _capturing_processes() -> list[str]:
+    if _mic_sessions is not None:
+        return _mic_sessions.current()
+    return _capturing_processes_here()
 
 
 def call_apps_using_mic(apps: dict, test_file: Path | None = None) -> list[str]:
@@ -207,6 +277,26 @@ class Server:
         except Exception:
             return False
 
+    def listening(self) -> bool:
+        """Something accepts connections on the server's port: it is running, maybe just busy
+        (a cold start of a recording saturates the machine for a minute or two). Starting a
+        second server then only fails on the port and makes things slower."""
+        info = S._read_json(SERVER_INFO, {})
+        try:
+            u = urllib.parse.urlsplit(info.get("url") or "")
+            with socket.create_connection((u.hostname, u.port), timeout=2):
+                return True
+        except (OSError, ValueError, TypeError):
+            return False
+
+    def wait_alive(self, wait: float) -> bool:
+        t0 = time.time()
+        while time.time() - t0 < wait:
+            if self.alive():
+                return True
+            time.sleep(1)
+        return False
+
     _start_lock = threading.Lock()   # one start at a time (recording vs. keep-alive check)
 
     def ensure(self, wait=90) -> bool:
@@ -217,6 +307,13 @@ class Server:
     def _ensure(self, wait) -> bool:
         if self.alive():
             return True
+        if self.listening():
+            log.info("web UI server busy (port open, slow to answer): waiting for it")
+            if self.wait_alive(wait):
+                return True
+            if self.listening():
+                log.error("the web UI server is still not answering")
+                return False
         python = ROOT / ".venv" / "Scripts" / "python.exe"
         python = python if python.exists() else Path(sys.executable.replace("pythonw.exe", "python.exe"))
         log.info("starting the web UI server (%s)", python)
@@ -233,8 +330,15 @@ class Server:
         log.error("the server did not come up; see %s", S.WEBUI_DIR / "server.log")
         return False
 
-    def recorder(self) -> dict:
-        return self.get("/api/status")["recorder"]
+    def recorder(self, tries: int = 4) -> dict:
+        """Recorder state; a slow answer (busy machine) is retried before giving up."""
+        for i in range(tries):
+            try:
+                return self.get("/api/status")["recorder"]
+            except (TimeoutError, urllib.error.URLError, ConnectionError):
+                if i == tries - 1:
+                    raise
+                time.sleep(2)
 
 
 def sess_path(project: str, sid: str) -> str:
@@ -441,6 +545,9 @@ class Watcher:
         if Server._start_lock.locked():
             return   # a start is already in progress
         if not self.server.alive():
+            if self.server.listening():
+                log.info("web UI server busy (port open, slow to answer): leaving it alone")
+                return
             log.info("web UI server not answering: starting it")
             self.server.ensure()
 
@@ -533,10 +640,19 @@ class Watcher:
         body = {"project": project, **{k: settings.get(k) for k in
                 ("lang", "speakers", "minutes", "pause", "save_audio", "engine", "auto_frames",
                  "system_audio")}}
-        self.server.post("/api/record/start", body)
+        try:
+            self.server.post("/api/record/start", body)
+        except (TimeoutError, urllib.error.URLError, ConnectionError) as e:
+            # A busy machine can answer late; the recording usually started anyway (checked below).
+            log.warning("record/start answered slowly (%s); checking whether it started", e)
         sid = ""
-        for _ in range(120):            # the session id arrives once main.py is up
-            rec = self.server.recorder()
+        rec = {}
+        for _ in range(180):            # the session id arrives once main.py is up
+            try:
+                rec = self.server.recorder(tries=1)
+            except (TimeoutError, urllib.error.URLError, ConnectionError):
+                time.sleep(1)           # busy: keep waiting, never give up on a starting recording
+                continue
             sid = rec.get("sid") or ""
             if sid or rec.get("state") == "error":
                 break
@@ -821,6 +937,7 @@ def single_instance() -> bool:
 def main():
     ap = argparse.ArgumentParser(description="Record calls automatically (Windows)")
     ap.add_argument("--status", action="store_true", help="Print the call apps using the microphone and exit")
+    ap.add_argument("--mic-sessions", action="store_true", help=argparse.SUPPRESS)   # MicSessions helper
     ap.add_argument("--autostart", choices=["on", "off"], help="Start (or not) with Windows, then exit")
     ap.add_argument("--watchdog", choices=["on", "off"],
                     help="Reopen the watcher every 5 min if it was closed (Task Scheduler), then exit")
@@ -828,6 +945,9 @@ def main():
     ap.add_argument("--no-tray", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
+    if args.mic_sessions:
+        mic_sessions_loop()
+        return
     if args.status:
         sys.stdout.reconfigure(encoding="utf-8")
         cfg = load_config()
@@ -867,6 +987,9 @@ def main():
     root = tk.Tk()
     root.withdraw()
     install_crash_logging(root)
+    global _mic_sessions
+    if args.test_mic_file is None:
+        _mic_sessions = MicSessions()   # audio-engine (COM) queries in a helper process
     watcher = Watcher(root, args.test_mic_file)
 
     def quit_all():

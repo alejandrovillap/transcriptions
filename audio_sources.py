@@ -169,21 +169,32 @@ class MixedInput:
         return f"mic: {self.mic['name']}" + (f" + system audio: {outs}" if outs else "")
 
     def _open(self, dev: dict, on_audio):
-        rate, ch = int(dev["defaultSampleRate"]), max(1, min(2, int(dev["maxInputChannels"])))
-        rs = _Resampler(rate, ch)
+        """Open a device in WASAPI shared mode. That mode wants the device's own channel count
+        (a laptop's 4-channel mic array refuses 2: "Invalid number of channels"), so try it
+        first, then stereo and mono; the resampler mixes down to mono either way."""
+        rate, native = int(dev["defaultSampleRate"]), max(1, int(dev["maxInputChannels"]))
         pa = self.pa
+        last_error = None
+        for ch in dict.fromkeys((native, 2, 1)):
+            rs = _Resampler(rate, ch)
 
-        def cb(data, frames, time_info, status):
+            def cb(data, frames, time_info, status, rs=rs):
+                try:
+                    on_audio(rs(data))
+                except Exception as e:   # never raise inside PortAudio's thread
+                    self.errors.append(str(e))
+                return (None, pa.paContinue)
+
             try:
-                on_audio(rs(data))
-            except Exception as e:   # never raise inside PortAudio's thread
-                self.errors.append(str(e))
-            return (None, pa.paContinue)
-
-        s = self.p.open(format=pa.paFloat32, channels=ch, rate=rate, input=True,
-                        input_device_index=dev["index"], frames_per_buffer=rate // 10, stream_callback=cb)
-        self._streams.append(s)
-        return s
+                s = self.p.open(format=pa.paFloat32, channels=ch, rate=rate, input=True,
+                                input_device_index=dev["index"], frames_per_buffer=rate // 10,
+                                stream_callback=cb)
+            except OSError as e:
+                last_error = e
+                continue
+            self._streams.append(s)
+            return s
+        raise last_error
 
     def _open_all(self):
         for i, dev in enumerate(self.loops):
@@ -205,8 +216,10 @@ class MixedInput:
 
     def start(self):
         self._running.set()
-        self._last_mic = time.monotonic()
         self._open_all()
+        # Count from here: opening several devices (a webcam mic, two monitors) can take
+        # longer than STALL_SEC, and the watchdog then "reconnected" a stream that was fine.
+        self._last_mic = time.monotonic()
         threading.Thread(target=self._watchdog, daemon=True, name="audio-watchdog").start()
 
     def stop(self):

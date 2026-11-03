@@ -548,12 +548,16 @@ def vad_loop(vad_model):
     samples_processed = 0
     speech_start_sample = 0
 
-    while not stop_event.is_set():
-        # Drain audio_queue into buffer
+    while True:
+        # Drain audio_queue into buffer. After STOP, keep going until the queue is empty: audio
+        # captured while the models loaded may still be waiting (Windows build).
+        stopping = stop_event.is_set()
         try:
-            chunk = audio_queue.get(timeout=0.1)
+            chunk = audio_queue.get_nowait() if stopping else audio_queue.get(timeout=0.1)
             buffer = np.concatenate([buffer, chunk])
         except queue.Empty:
+            if stopping:
+                break
             continue
 
         # Process all complete VAD windows
@@ -1024,6 +1028,41 @@ def main():
         output_path = output_dir / f"transcript_{timestamp}.txt"
         output_file = open(output_path, "w", encoding="utf-8")
 
+    # Start audio stream FIRST (Windows build): loading the models takes 1-5 minutes on a cold
+    # start, and the call is already going. Audio queues up meanwhile and is transcribed once
+    # they are ready; the timestamps count from the first captured sample.
+    events.emit("status", state="loading", detail="Opening the audio")
+    stream = None
+    if args.system_audio or args.mic_device:
+        # Windows build: microphone + what you hear (the others in a call with a headset).
+        try:
+            from audio_sources import MixedInput
+            def on_audio_event(kind, message):
+                # A lost / restored audio device must never go unnoticed (the UI shows a toast).
+                if kind == "stalled":
+                    events.emit("error", where="audio", message=message)
+                else:
+                    events.emit("audio_restored", message=message)
+
+            stream = MixedInput(audio_callback, SAMPLE_RATE, 1600, mic=args.mic_device,
+                                system=args.system_audio, output=args.output_device,
+                                on_event=on_audio_event)
+            print(f"Audio: {stream.describe()}")
+            events.emit("audio_sources", description=stream.describe())
+        except Exception as e:
+            print(f"[audio] system audio unavailable ({e}); recording the default microphone only",
+                  file=sys.stderr)
+            events.emit("error", where="audio", message=f"System audio unavailable: {e}")
+            stream = None
+    if stream is None:
+        stream = sd.InputStream(
+            samplerate=SAMPLE_RATE,
+            channels=1,
+            dtype="float32",
+            blocksize=1600,  # 100ms blocks
+            callback=audio_callback,
+        )
+
     # Shared session state
     session_data = {
         "start_time": datetime.now(),
@@ -1035,33 +1074,53 @@ def main():
                 transcript_path=str(output_path.resolve()), timestamp=timestamp,
                 start_time=session_data["start_time"].isoformat(),
                 diarization=enable_diarization, continued=prefix_text is not None)
+    try:
+        stream.start()                            # sample 0 ≈ session_data["start_time"]
+    except Exception as e:
+        if isinstance(stream, sd.InputStream):
+            raise
+        # Mic + call audio failed to open: record the default microphone rather than nothing.
+        print(f"[audio] could not open mic + call audio ({e}); recording the default microphone only",
+              file=sys.stderr)
+        events.emit("error", where="audio", message=f"Call audio unavailable, microphone only: {e}")
+        stream.close()
+        stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=1600,
+                                callback=audio_callback)
+        stream.start()
+    print("Recording audio; loading the recognizer (the text catches up once it is ready)")
+    events.emit("status", state="loading", detail="Recording · loading the recognizer")
 
-    if not args.asr_model:
-        needed = [args.engine]
-        if args.engine != "whisper" and args.lang.lower() != "auto":
-            needed.append("whisper")          # wrong-language fallback (LangFallback)
+    try:
+        if not args.asr_model:
+            needed = [args.engine]
+            if args.engine != "whisper" and args.lang.lower() != "auto":
+                needed.append("whisper")          # wrong-language fallback (LangFallback)
+            if enable_diarization:
+                needed.append("speaker")
+            if not args.no_frames_l1:
+                needed.append("clip")             # auto frames can be switched on mid-recording
+            if hf_offline_if_cached(needed):
+                print("[models] all downloaded: loading without asking Hugging Face for updates")
+
+        asr_engine, vad_model = load_models(args.engine, args.asr_model)
+        if (args.vocab_file or args.glossary_file) and not asr_engine.supports_hotwords and not args.vocab_correct:
+            print(f"[vocab] {args.engine} has no hotwords; vocab hints are ignored (add --vocab-correct "
+                  "to apply the notes' corrections to the output)")
+
+        embedder = None
         if enable_diarization:
-            needed.append("speaker")
-        if not args.no_frames_l1:
-            needed.append("clip")             # auto frames can be switched on mid-recording
-        if hf_offline_if_cached(needed):
-            print("[models] all downloaded: loading without asking Hugging Face for updates")
-
-    asr_engine, vad_model = load_models(args.engine, args.asr_model)
-    if (args.vocab_file or args.glossary_file) and not asr_engine.supports_hotwords and not args.vocab_correct:
-        print(f"[vocab] {args.engine} has no hotwords; vocab hints are ignored (add --vocab-correct "
-              "to apply the notes' corrections to the output)")
-
-    embedder = None
-    if enable_diarization:
-        print("Loading speaker embedding model (ECAPA-TDNN)...")
-        events.emit("status", state="loading", detail="Loading speaker model")
-        embedder = SpeakerEmbedder(device=DEVICE)
-        print("Speaker model loaded.")
-        if num_speakers:
-            print(f"Diarization: {num_speakers} speaker(s)")
-        else:
-            print(f"Diarization: auto (threshold={args.cluster_threshold})")
+            print("Loading speaker embedding model (ECAPA-TDNN)...")
+            events.emit("status", state="loading", detail="Loading speaker model")
+            embedder = SpeakerEmbedder(device=DEVICE)
+            print("Speaker model loaded.")
+            if num_speakers:
+                print(f"Diarization: {num_speakers} speaker(s)")
+            else:
+                print(f"Diarization: auto (threshold={args.cluster_threshold})")
+    except BaseException:
+        stream.stop()
+        stream.close()
+        raise
 
     print(f"Project: {args.project} ({project_dir.resolve()})")
     if args.engine != "whisper":
@@ -1099,39 +1158,6 @@ def main():
     ocr_thread = threading.Thread(target=ocr_worker, daemon=True)
     ocr_thread.start()
 
-    # Start audio stream
-    events.emit("status", state="loading", detail="Opening the audio")
-    stream = None
-    if args.system_audio or args.mic_device:
-        # Windows build: microphone + what you hear (the others in a call with a headset).
-        try:
-            from audio_sources import MixedInput
-            def on_audio_event(kind, message):
-                # A lost / restored audio device must never go unnoticed (the UI shows a toast).
-                if kind == "stalled":
-                    events.emit("error", where="audio", message=message)
-                else:
-                    events.emit("audio_restored", message=message)
-
-            stream = MixedInput(audio_callback, SAMPLE_RATE, 1600, mic=args.mic_device,
-                                system=args.system_audio, output=args.output_device,
-                                on_event=on_audio_event)
-            print(f"Audio: {stream.describe()}")
-            events.emit("audio_sources", description=stream.describe())
-        except Exception as e:
-            print(f"[audio] system audio unavailable ({e}); recording the default microphone only",
-                  file=sys.stderr)
-            events.emit("error", where="audio", message=f"System audio unavailable: {e}")
-            stream = None
-    if stream is None:
-        stream = sd.InputStream(
-            samplerate=SAMPLE_RATE,
-            channels=1,
-            dtype="float32",
-            blocksize=1600,  # 100ms blocks
-            callback=audio_callback,
-        )
-    stream.start()
 
     # Start native screenshot helper
     helper_cmd = [sys.executable, str(SCREENSHOT_HELPER), str(screenshot_dir.resolve())]

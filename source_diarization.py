@@ -6,7 +6,8 @@ block (session_data["block_src"] = [(mic_rms, sys_rms), ...]). That separates "m
 "others" far more reliably than voice embeddings alone, which over-split a two-person call
 into a dozen speakers:
 
-  - a phrase while the call audio is silent and the microphone isn't  -> me (one speaker)
+  - a phrase where the microphone has clearly more than the call's echo -> me (one speaker)
+    (with speakers instead of a headset the mic hears ~30% of the call: see _echo_gain)
   - a phrase while the call audio carries speech                       -> others; only these
     are clustered by voice (num_speakers - 1 of them when the count is fixed)
   - the rest (both silent: very short or unclear)                      -> nearest speaker
@@ -23,6 +24,7 @@ BLOCK_SEC = 0.1          # one entry of block_src per 100 ms block (MixedInput b
 MIN_FLOOR = 0.002        # absolute floor for "silent"
 FLOOR_FACTOR = 3.0       # source "active" above FLOOR_FACTOR × its background level (5th percentile)
 MIN_OTHERS_WINDOWS = 2   # need at least this much evidence of the call audio to use sources
+ME_OVER_ECHO = 2.5       # "me": the microphone has this many times what the call's echo explains
 
 
 def _floors(src: np.ndarray) -> tuple[float, float]:
@@ -32,12 +34,28 @@ def _floors(src: np.ndarray) -> tuple[float, float]:
     return mic_f, sys_f
 
 
+def _echo_gain(src: np.ndarray, sys_f: float) -> float:
+    """How much of the call audio the microphone picks up (laptop speakers: ~0.3, headset: ~0).
+    The median mic/call ratio over blocks with call audio: most of those are the others
+    talking, so it is the echo, not your own voice."""
+    on = src[src[:, 1] > sys_f]
+    if len(on) < 10:
+        return 0.0
+    return float(np.median(on[:, 0] / on[:, 1]))
+
+
 def classify_windows(windows, block_src, offset_sec: float = 0.0) -> list[str | None]:
-    """'me' / 'others' / None (unclear) for every embedding window."""
+    """'me' / 'others' / None (unclear) for every embedding window.
+
+    With speakers instead of a headset the microphone also hears the call (echo), so "the call
+    has sound" doesn't mean "the others are talking": a phrase is yours when the microphone has
+    clearly more than the echo would explain (ME_OVER_ECHO times), the others' when the call
+    has sound and the microphone has no more than that."""
     src = np.asarray(block_src, dtype=np.float32)
     if src.ndim != 2 or len(src) < 10:
         return [None] * len(windows)
     mic_f, sys_f = _floors(src)
+    gain = _echo_gain(src, sys_f)
     out = []
     for w in windows:
         a = int((w.t_start - offset_sec) / BLOCK_SEC)
@@ -47,10 +65,11 @@ def classify_windows(windows, block_src, offset_sec: float = 0.0) -> list[str | 
             out.append(None)
             continue
         mic, sys_ = float(seg[:, 0].mean()), float(seg[:, 1].mean())
-        if sys_ > sys_f:
-            out.append("others")          # the call carries speech (even if the mic hears it too)
-        elif mic > mic_f:
-            out.append("me")              # only the microphone
+        echo = gain * sys_
+        if mic > mic_f and mic > ME_OVER_ECHO * echo:
+            out.append("me")              # more on the microphone than the call's echo explains
+        elif sys_ > sys_f:
+            out.append("others")          # the call carries speech
         else:
             out.append(None)
     return out

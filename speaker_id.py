@@ -65,6 +65,11 @@ class SpeakerEmbedder:
 RELIABLE_WINDOW_SEC = 1.5
 # In automatic mode a "speaker" with less speech than this is merged into the closest one.
 MIN_SPEAKER_SEC = 4.0
+# Windows build: ...or with less than this share of all the speech (at least MIN_SPEAKER_SHARE_SEC).
+# Speakerphone / call audio split one voice into a dozen 2-7 phrase "speakers" (13 in a call
+# of 2-3 people); a real participant who says almost nothing is folded into another one.
+MIN_SPEAKER_SHARE = 0.04
+MIN_SPEAKER_SHARE_SEC = 12.0
 # ...and two speakers whose centroids are closer than this (cosine distance) are one voice.
 MERGE_CENTROID_DIST = 0.45
 # Speaker turns this short (seconds and words) between two turns of one speaker are
@@ -117,12 +122,15 @@ def cluster_and_label(windows, num_speakers=None, threshold=0.6):
     fit_labels = list(clustering.fit_predict(vectors[fit_idx]))
 
     if num_speakers is None:
-        # Merge the smallest under-MIN_SPEAKER_SEC speaker into its nearest one, repeatedly.
+        # Merge the smallest too-small speaker into its nearest one, repeatedly.
+        total = float(durs[fit_idx].sum())
+        # (a short recording keeps a second voice with a few seconds: at most a quarter of it)
+        min_sec = max(MIN_SPEAKER_SEC, min(MIN_SPEAKER_SHARE_SEC, 0.25 * total), MIN_SPEAKER_SHARE * total)
         while len(set(fit_labels)) > 1:
             speech = {l: durs[[fit_idx[k] for k, x in enumerate(fit_labels) if x == l]].sum()
                       for l in set(fit_labels)}
             small = min(speech, key=speech.get)
-            if speech[small] >= MIN_SPEAKER_SEC:
+            if speech[small] >= min_sec:
                 break
             cents = _centroids(vectors[fit_idx], fit_labels)
             del_c = cents.pop(small)
