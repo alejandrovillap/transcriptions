@@ -102,6 +102,22 @@ async def run_cmd(*cmd, timeout=120) -> tuple[int, str, str]:
 
 # ── Recorder (main.py subprocess) ────────────────────────────────────────────
 
+# Windows build: everything the recorder prints, kept on disk. A crash mid-call (native
+# PyTorch error after 2 h 21 min) left only the last 12 lines in memory, without the message.
+RECORDER_LOG = S.WEBUI_DIR / "recorder.log"
+RECORDER_LOG_MAX = 5 * 1024 * 1024
+
+
+def _recorder_log(line: str):
+    try:
+        if RECORDER_LOG.exists() and RECORDER_LOG.stat().st_size > RECORDER_LOG_MAX:
+            RECORDER_LOG.replace(RECORDER_LOG.with_suffix(".prev.log"))
+        with open(RECORDER_LOG, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
 class Recorder:
     def __init__(self):
         self.proc: asyncio.subprocess.Process | None = None
@@ -223,6 +239,7 @@ class Recorder:
         self.pipeline["pause"] = float(opts.get("pause") or 1.5)
 
         self.log.append("$ " + " ".join(cmd[1:]))
+        _recorder_log(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} =====\n$ " + " ".join(cmd[1:]))
         self.proc = await asyncio.create_subprocess_exec(
             *cmd, cwd=str(ROOT), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT, **CHILD_FLAGS,
@@ -273,6 +290,7 @@ class Recorder:
                     continue
                 self.log.append(line)
                 hub.emit({"type": "log", "line": line})
+                _recorder_log(line)
 
     async def _tail_events(self, path: Path):
         pending = ""
@@ -458,6 +476,7 @@ class Recorder:
                 events_path.replace(sdir / "events.jsonl")
             except OSError:
                 pass
+        _recorder_log(f"===== {datetime.now():%Y-%m-%d %H:%M:%S} exit code {rc} =====")
         if rc not in (0, -signal.SIGINT) and self.state not in ("finalizing",):
             tail = "\n".join(list(self.log)[-12:])
             self.error = f"Recognizer exited with code {rc}"

@@ -46,6 +46,8 @@ LOG_PATH = S.WEBUI_DIR / "call_watcher.log"
 MIC_KEY = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
 STARTUP_LNK = Path(os.environ.get("APPDATA", "")) / r"Microsoft\Windows\Start Menu\Programs\Startup\voice-rec call watcher.lnk"
 STATE_PATH = S.WEBUI_DIR / "call_watcher_state.json"
+# recording options taken from the web UI's settings when the watcher starts a recording
+RECORD_SETTINGS = ("lang", "speakers", "minutes", "pause", "save_audio", "engine", "auto_frames", "system_audio")
 WATCHDOG_TASK = "voice-rec call watcher"     # Task Scheduler: relaunch every 5 min if it was closed
 CREATE_NO_WINDOW = 0x08000000
 
@@ -459,6 +461,7 @@ class Watcher:
         self.ui: queue.Queue = queue.Queue()     # callables to run on the Tk thread
         self.cfg = load_config()
         self.in_call = False
+        self.revivals = 0      # recordings restarted after a crash during this call
         self.call_label = ""
         self.seen_since = None      # mic taken since (debounce start)
         self.free_since = None      # mic released since (debounce end)
@@ -538,6 +541,34 @@ class Watcher:
         if time.time() - getattr(self, "_last_server_check", 0) > 30:
             self._last_server_check = time.time()
             self.bg(self.keep_server_alive)
+        if self.ours and self.in_call and time.time() - getattr(self, "_last_rec_check", 0) > 10:
+            self._last_rec_check = time.time()
+            self.bg(self.revive_recording)
+
+    MAX_REVIVALS = 5   # per call
+
+    def revive_recording(self):
+        """Our recording died mid-call (the recognizer crashed: a native PyTorch error after
+        2 h 21 min lost the rest of a call): start it again, appending to the same session,
+        so a crash costs seconds instead of the rest of the call."""
+        if not self.ours or not self.in_call or not self.server.alive():
+            return
+        rec = self.server.recorder()
+        if rec.get("active") or rec.get("state") != "error" or (rec.get("project"), rec.get("sid")) != self.ours:
+            return
+        self.revivals += 1
+        if self.revivals > self.MAX_REVIVALS:
+            if self.revivals == self.MAX_REVIVALS + 1:
+                log.error("recording keeps failing; not restarting it again during this call")
+            return
+        project, sid = self.ours
+        log.warning("recording %s / %s died (%s): restarting it (%d)", project, sid, rec.get("error"), self.revivals)
+        settings = self.server.get("/api/settings")
+        self.server.post("/api/record/start", {"project": project, "continue_sid": sid,
+                                               **{k: settings.get(k) for k in RECORD_SETTINGS}})
+        self.on_ui(lambda: self.popups.show(
+            "La grabación se reinició", "El reconocedor falló; la grabación sigue en la misma sesión.",
+            [("OK", None)], timeout=8))
 
     def keep_server_alive(self):
         """Keep the web UI server running, so http://127.0.0.1:8766 always answers and a
@@ -558,6 +589,7 @@ class Watcher:
                 self.seen_since = self.seen_since or now
                 if now - self.seen_since >= self.cfg["start_after_sec"]:
                     self.in_call, self.call_label, self.call_started = True, apps[0], now
+                    self.revivals = 0
                     self.free_since = None
                     log.info("call started: %s", self.call_label)
                     self.call_start()
@@ -637,9 +669,7 @@ class Watcher:
         settings = self.server.get("/api/settings")
         project = self.cfg["project"].strip() or settings.get("last_project") or "llamadas"
         self.server.post("/api/projects", {"name": project})
-        body = {"project": project, **{k: settings.get(k) for k in
-                ("lang", "speakers", "minutes", "pause", "save_audio", "engine", "auto_frames",
-                 "system_audio")}}
+        body = {"project": project, **{k: settings.get(k) for k in RECORD_SETTINGS}}
         try:
             self.server.post("/api/record/start", body)
         except (TimeoutError, urllib.error.URLError, ConnectionError) as e:

@@ -58,6 +58,7 @@ BEAM_SIZE = 5
 PHRASE_GAP_SEC = 0.4       # gap between words to force a phrase split
 EMBED_CHUNK_SEC = 3.0      # max phrase duration before forced split (at word boundary)
 MIN_PHRASE_AUDIO_SEC = 1.0 # min audio duration for reliable speaker embedding
+CHECKPOINT_SEC = 300       # Windows build: save the speaker data this often while recording
 
 # ── Globals ──────────────────────────────────────────────────────────────────
 audio_queue: queue.Queue[np.ndarray] = queue.Queue()
@@ -566,7 +567,11 @@ def vad_loop(vad_model):
             buffer = buffer[vad_chunk_samples:]
 
             tensor = torch.from_numpy(window)
-            speech_prob = vad_model(tensor, SAMPLE_RATE).item()
+            # no_grad (Windows build): Silero carries its state from call to call, and with
+            # autograd on every call extended one ever-growing graph: ~48 MB more per minute of
+            # audio, until a 2 h 21 min recording crashed (out of memory, native error).
+            with torch.no_grad():
+                speech_prob = vad_model(tensor, SAMPLE_RATE).item()
             is_speech = speech_prob >= VAD_THRESHOLD
 
             samples_processed += vad_chunk_samples
@@ -1242,6 +1247,31 @@ def main():
     ))
     auto_stop_timer.daemon = True
     auto_stop_timer.start()
+
+    if enable_diarization and prefix_text is None:
+        # Windows build: save the speaker data every few minutes. A crash mid-call (native
+        # PyTorch error after 2 h 21 min) lost it all: no speakers, nothing to re-diarize. With
+        # this file a restarted recording (--continue-session) re-clusters both parts together.
+        def checkpoint_loop():
+            import pickle
+            path = project_dir / f"session_{timestamp}.pkl"
+            while not stop_event.wait(CHECKPOINT_SEC):
+                try:
+                    tmp = path.with_suffix(".pkl.tmp")
+                    with open(tmp, "wb") as f:
+                        pickle.dump({
+                            "start_time": session_data["start_time"],
+                            "segments": list(session_data["segments"]),
+                            "windows": list(session_data["windows"]),
+                            "injections": list(session_data["injections"]),
+                            "transcript_path": str(output_path),
+                            "block_src": list(block_src),
+                            "checkpoint": True,
+                        }, f)
+                    tmp.replace(path)
+                except Exception as e:
+                    print(f"[checkpoint] could not save the speaker data: {e}", file=sys.stderr)
+        threading.Thread(target=checkpoint_loop, daemon=True, name="checkpoint").start()
 
     print(f"Listening on default microphone (auto-stop in {args.minutes} min, Ctrl+C to stop early)...")
     print(f"Ctrl+Shift+S: screenshot, Ctrl+Shift+W: selection")
