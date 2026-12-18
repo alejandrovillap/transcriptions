@@ -179,6 +179,19 @@ Cada punto cita el minuto `[HH:MM:SS]` en que se dijo.
   `projects\<proyecto>\docs\`.
 - Desde consola: `.venv\Scripts\python minutes.py <proyecto> latest`.
 
+## Resumen y hechos
+
+Cada sesión tiene dos pestañas más, junto a **Minuta**:
+
+- **Resumen**: una página con lo acordado, lo que se discutió, lo nuevo e importante, quién dijo qué, los siguientes pasos y las preguntas abiertas.
+- **Hechos**: una tarjeta por cada cosa que se dijo (una decisión, un requisito, un número, un acuerdo…), con quién lo dijo, a qué hora, en qué contexto, la cita textual y etiquetas como `#type/decision` o `#topic/presupuesto`. Se filtran por persona, por etiqueta o con el buscador. Al final está la tabla de pendientes.
+
+Se generan **solos** después de la versión final (primero el resumen, luego los hechos), y también a mano desde su pestaña. Se pueden editar. Si la reunión cambia después (texto nuevo o una versión anotada nueva), aparecen como *desactualizado*.
+
+Cuestan dos llamadas más a Claude por reunión: en una llamada de 1 hora, unos 15 s y $0.06 el resumen, y unos 2 min y $0.23 los hechos. Se apagan en **Configuración → IA → Resumen y hechos**.
+
+Los archivos quedan en `projects/<proyecto>/sessions/<sesión>/summary.md` y `facts.md`. Los hechos serán la base del índice para preguntar a todas las reuniones del proyecto (fase 2 del backlog). La idea viene de *knowledge & facts* del proyecto original, sin su reorganización de proyectos en carpetas.
+
 ## Vault de reuniones (memoria)
 
 Una carpeta **privada** donde la app va guardando lo que se habló, para que cada reunión nueva se lea
@@ -311,6 +324,7 @@ todos los proyectos (`.webui\personal-voices\`). Todo se calcula en tu equipo; n
 | `call_window.py`, `scene_ocr.py`, `ocr_windows.ps1` | Pantalla compartida en la llamada y texto de cada escena |
 | `speaker_id.py`, `rediarize.py` | Diarización y re-diarización |
 | `voicebank.py`, `voiceid.py`, `voices.py`, `voices_api.py`, `web/voices.js` | Banco de voces: nombrar a los hablantes por su voz |
+| `insights.py`, `insights_api.py`, `web/insights.js` | Resumen y hechos de cada sesión |
 | `web/` | Interfaz (HTML/CSS/JS sin compilación; `i18n.js` traduce al español) |
 | `setup.bat`, `webui.bat`, `record.bat`, `callwatch.bat` | Instalar y lanzar |
 

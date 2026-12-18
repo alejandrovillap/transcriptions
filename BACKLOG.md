@@ -22,7 +22,10 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 - [x] Anotar, Minuta y Preguntar trabajan en la carpeta del proyecto en el vault si no hay otra configurada.
 
 ### Fase 2 · un índice, dos usos (siguiente)
-- [ ] Antes de construirla: revisar «conocimiento del proyecto» y «Resumen/Hechos» de las versiones nuevas del autor (v1.1–v1.8.1); pueden cubrir buena parte de B y E y conviene adaptarlas, como el banco de voces.
+- [x] Revisado el «conocimiento del proyecto» del autor (2026-12-18): hechos por sesión con etiquetas, resumen y una carpeta de conocimiento que el Beautify lee completa (hasta 120 K caracteres, sin búsqueda). No tiene «preguntar a todas las reuniones». Se adopta lo útil sin su reorganización de proyectos en carpetas.
+- [x] **Paso 1 · Resumen y hechos por sesión** (2026-12-18, `insights.py`): pestañas Resumen y Hechos, solos tras la versión final. 1 h de llamada ≈ $0.29 en total.
+- [ ] **Paso 2 · Índice local de los hechos** de todas las sesiones del proyecto (son la unidad natural del índice: cortos, con persona, hora y etiquetas). Elegir el modelo de embeddings multilingüe para CPU.
+- [ ] Generar resumen y hechos de las sesiones anteriores (55 de PRIMO ≈ $15): pedir permiso antes.
 - [ ] Índice semántico **local** de las notas del vault (minutas y glosario), actualizado al archivar cada minuta. Falta elegir el modelo multilingüe (es/en) que corra en CPU.
 - [ ] **B** · Los avisos NEW / CONFIRMS / UPDATES buscan en ese índice y citan la reunión y la fecha en «Prior view». Desde 46b5352, Anotar usa por defecto la **generación directa** (sin herramientas): ya no lee el vault por su cuenta y solo recibe el glosario y las 2 minutas más recientes de `docs/`. B tiene que meter en su prompt los fragmentos que devuelva el índice (solo el modo agente sigue usando grep en el vault).
 - [ ] **E** · «Pregúntale a todas tus reuniones»: Preguntar responde sobre todo el historial del proyecto, con citas a reunión y minuto.
@@ -77,7 +80,8 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 | Fecha | Commit | Qué |
 |---|---|---|
-| 2026-12-18 | (este) | Grabar pregunta si continuar la sesión elegida; «Final + minuta» al detener desde la interfaz |
+| 2026-12-18 | (este) | Resumen y hechos de cada sesión (adaptado de *knowledge & facts* del autor) |
+| 2026-12-18 | 87333b0 | Grabar pregunta si continuar la sesión elegida; «Final + minuta» al detener desde la interfaz |
 | 2026-12-18 | ae852a4 | Pruebas del banco de voces adaptadas a esta versión (30 pasan) |
 | 2026-12-18 | 70419ee | Banco de voces (quién es quién) del autor, adaptado; captura autónoma de la pantalla compartida; mover sesión con sus voces |
 | 2026-12-16 | 542374b | Llamadas largas: fuga de memoria del detector de voz, recuperación si el grabador cae |

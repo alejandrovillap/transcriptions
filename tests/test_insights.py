@@ -1,0 +1,102 @@
+"""Facts and summary (insights.py / insights_api.py) on a scratch data folder; Claude is faked."""
+
+import asyncio
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = Path(tempfile.mkdtemp(prefix="insights-"))
+sys.path.insert(0, str(ROOT))
+
+import sessions as S  # noqa: E402
+
+S.PROJECTS_DIR = DATA / "projects"
+S.WEBUI_DIR = DATA / ".webui"
+
+import insights as I  # noqa: E402
+import insights_api as A  # noqa: E402
+
+SHEET = """---
+title: "T"
+facts_count: 9
+tags_used: []
+---
+
+# T
+
+## 1. Topic
+
+### [F03] First
+- **Speaker:** Ana (X)
+- **Tags:** `#type/decision` `#topic/budget`
+
+### [F07] Second
+- **Speaker:** Bo (Y)
+- **Tags:** `#type/metric`
+
+## Open items
+| ID | Owner | Item | Timestamp |
+|---|---|---|---|
+| F07 | Bo | check | `00:01:00` |
+"""
+
+
+def make_session(project="P", sid="20261201_100000"):
+    t = S.transcript_path(project, sid)
+    t.parent.mkdir(parents=True, exist_ok=True)
+    t.write_text("[10:00:00] [Speaker 1] hola\n[10:00:05] [Speaker 2] adiós\n", encoding="utf-8")
+    return project, sid
+
+
+def test_tidy_facts_renumbers_and_counts():
+    out = I.tidy_facts(SHEET)
+    assert "### [F01] First" in out and "### [F02] Second" in out
+    assert "facts_count: 2" in out
+    assert '"topic/budget"' in out and '"type/metric"' in out
+    assert "| F02 | Bo |" in out            # open item follows its fact
+
+
+def test_generate_writes_file_and_state(monkeypatch):
+    project, sid = make_session()
+    prompts = []
+
+    async def fake_ask(prompt, model, on_chars=None, register_proc=None):
+        prompts.append(prompt)
+        return SHEET, 0.01
+    monkeypatch.setattr(I, "_ask", fake_ask)
+    r = asyncio.run(I.generate(project, sid, "facts", {"beautify_model": "sonnet"}))
+    assert r["count"] == 2 and r["cost"] == 0.01
+    assert "(transcripción)" in prompts[0] and "hola" in prompts[0]
+    info = I.session_insights(project, sid)
+    assert info["facts"]["count"] == 2 and not info["facts"]["stale"] and info["summary"] is None
+    # new speech makes it out of date
+    with S.transcript_path(project, sid).open("a", encoding="utf-8") as f:
+        f.write("[10:00:09] [Speaker 1] más\n")
+    assert I.session_insights(project, sid)["facts"]["stale"]
+    I.write_insight(project, sid, "facts", "editado")
+    assert I.session_insights(project, sid)["facts"]["edited"]
+    I.delete_insight(project, sid, "facts")
+    assert I.session_insights(project, sid)["facts"] is None
+
+
+def test_auto_after_final_only(monkeypatch):
+    started = []
+    monkeypatch.setattr(A, "_auto", lambda p, s: asyncio.sleep(0, started.append((p, s))))
+    monkeypatch.setattr(S, "load_settings", lambda: {"auto_insights": True})
+
+    async def go():
+        await A.on_beautify_finished("P", "1", "done", "update")
+        await A.on_beautify_finished("P", "2", "failed", "final")
+        await A.on_beautify_finished("P", "3", "done", "final")
+        await asyncio.sleep(0.01)
+    asyncio.run(go())
+    assert started == [("P", "3")]
+    monkeypatch.setattr(S, "load_settings", lambda: {"auto_insights": False})
+    started.clear()
+
+    async def go2():
+        await A.on_beautify_finished("P", "4", "done", "final")
+        await asyncio.sleep(0.01)
+    asyncio.run(go2())
+    assert started == []

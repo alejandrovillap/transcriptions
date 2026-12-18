@@ -84,6 +84,22 @@ window.I18N = (() => {
     'Final version only': 'Solo versión final', 'Final + minutes': 'Final + minuta',
     'The minutes will be written when the final version is ready': 'La minuta se escribirá cuando esté lista la versión final',
     'Minutes not written': 'No se escribió la minuta',
+    'Summary': 'Resumen', 'Facts': 'Hechos', 'Extract facts': 'Extraer hechos', 'Write summary': 'Escribir resumen',
+    'Generate again': 'Generar de nuevo', 'Edit': 'Editar', 'Edit the facts': 'Editar los hechos', 'Edit the summary': 'Editar el resumen',
+    'Markdown. Your edits are kept until you generate it again.': 'Markdown. Tus cambios se guardan hasta que lo generes de nuevo.',
+    'Extracting the facts': 'Extrayendo los hechos', 'Writing the summary': 'Escribiendo el resumen',
+    'Claude is reading the meeting': 'Claude está leyendo la reunión', 'It failed': 'Falló',
+    'No facts yet': 'Aún no hay hechos', 'No summary yet': 'Aún no hay resumen',
+    'Who said what, when and in what context: one card per fact, with its time and tags, to find later by person or topic.': 'Quién dijo qué, cuándo y en qué contexto: una tarjeta por hecho, con su hora y etiquetas, para encontrarlo después por persona o tema.',
+    'What was agreed, what is new, who said what and the next steps, in one page.': 'Qué se acordó, qué es nuevo, quién dijo qué y los siguientes pasos, en una página.',
+    'from the': 'a partir de la', 'edited': 'editado', 'out of date': 'desactualizado',
+    'The meeting has new speech or a new annotated version since': 'La reunión tiene texto nuevo o una versión anotada nueva desde entonces',
+    'facts': 'hechos', 'Everyone': 'Todos', 'All tags': 'Todas las etiquetas', 'Search the facts': 'Buscar en los hechos',
+    'Context': 'Contexto', 'No fact matches the filters.': 'Ningún hecho coincide con los filtros.',
+    'Facts ready': 'Hechos listos', 'Summary ready': 'Resumen listo', 'The facts failed': 'Fallaron los hechos', 'The summary failed': 'Falló el resumen',
+    'Summary and facts': 'Resumen y hechos', 'Write them on their own after the final version': 'Generarlos solos después de la versión final',
+    'Two more Claude calls per meeting. You can always generate them from their tabs.': 'Son dos llamadas más a Claude por reunión. Siempre puedes generarlos desde sus pestañas.',
+    'Listo': 'Listo', 'Ready': 'Listo',
     'Hidden lines, screenshots and frames are left out. You can always start it later with': 'Las líneas, capturas y escenas ocultas no se incluyen. Puedes generarla después con',
     'Build the final beautified version of': 'Generar ahora la versión final anotada de', 'now?': '?',
     'Finished': 'Terminado', 'Failed': 'Falló', 'Cancelled': 'Cancelado', 'Reading the transcript': 'Leyendo la transcripción',
@@ -237,7 +253,7 @@ window.I18N = (() => {
     [/^Recording finished · (.*)$/, (m, r) => `Grabación terminada · ${r}`],
   ];
   // user content: never translated
-  const SKIP = '.vb-name, .vb-pn, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
+  const SKIP = '.vb-name, .vb-pn, .ins-md, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
 
   function tr(s) {
     const t = s.trim();

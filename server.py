@@ -33,6 +33,7 @@ from fastapi.staticfiles import StaticFiles
 
 import beautify
 import minutes_api   # Windows build: formal minutes (minutes.py)
+import insights_api  # Windows build: facts and summary of a session (insights.py)
 import audio_api     # Windows build: audio device list (audio_sources.py)
 import downloads_api # Windows build: transcript / annotated / minutes downloads
 import beautify_direct # Windows build: Beautify in one generation (no agent)
@@ -656,6 +657,7 @@ class BeautifyJobs:
         if rec["status"] == "done":
             voices_api.after_beautify(job["project"], job["sid"])   # names Beautify found → speakers
         await minutes_api.on_beautify_finished(job["project"], job["sid"], rec["status"])
+        await insights_api.on_beautify_finished(job["project"], job["sid"], rec["status"], job.get("mode", ""))
         if recorder.active and recorder.project == job["project"] and recorder.sid == job["sid"]:
             for shot in recorder.shots.values():
                 if shot["name"] in rec.get("screenshots", []) and rec["status"] == "done":
@@ -827,6 +829,7 @@ async def lifespan(app: FastAPI):
         except asyncio.TimeoutError:
             recorder.proc.kill()
     minutes_api.stop_all()
+    insights_api.stop_all()
     for p in list(jobs.procs.values()) + list(chat.procs.values()):
         if p.returncode is None:
             p.terminate()
@@ -840,6 +843,8 @@ app.include_router(audio_api.router)
 app.include_router(downloads_api.router)
 app.include_router(session_admin_api.router)
 app.include_router(voices_api.router)
+app.include_router(insights_api.router)
+insights_api.hub = hub
 voices_api.hub = hub
 
 
@@ -855,9 +860,13 @@ def _session_busy(project: str, sid: str) -> str:
     return ""
 
 
-session_admin_api.busy = _session_busy
+session_admin_api.busy = lambda p, s: _session_busy(p, s) or (
+    "The summary or the facts are being written for this session" if insights_api.running(p, s) else "")
 session_admin_api.after_move = voices_api.on_session_moved
 voices_api.busy = _session_busy
+insights_api.busy = lambda p, s: ("The session is being recorded; stop it first"
+                                  if recorder.active and recorder.project == p and recorder.sid == s
+                                  else "Beautify is running for this session" if jobs.running(p, s) else "")
 S.PROJECTS_DIR.mkdir(exist_ok=True)
 app.mount("/files", StaticFiles(directory=str(S.PROJECTS_DIR)), name="files")
 app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")

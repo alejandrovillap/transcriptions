@@ -45,6 +45,7 @@ DEFAULT_SETTINGS = {
     "voice_bank": True,               # name the speakers by voice (project + personal voice banks)
     "voice_learn": True,              # add each session's recognized voices to the banks
     "voice_learn_beautify": False,    # learn from Beautify's speaker names without a confirmation
+    "auto_insights": True,            # summary + facts on their own after a final Beautify (insights.py)
     "last_project": "",
 }
 
