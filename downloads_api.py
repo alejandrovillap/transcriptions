@@ -86,12 +86,26 @@ def _file(content: bytes, filename: str, media: str) -> Response:
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+def _named_speakers(project: str, sid: str, text: str) -> str:
+    """[Speaker N] → [Name] for the speakers the voice bank is sure of or you confirmed
+    (voices_api.py); guesses keep the number. The file on disk keeps the numbers."""
+    try:
+        import voices_api
+        names = {c: n["name"] for c, n in voices_api.names_map(project, sid).items() if n["level"] != "maybe"}
+    except Exception:
+        return text
+    if not names:
+        return text
+    return re.sub(r"\[Speaker (\d+)\]", lambda m: f"[{names[m.group(1)]}]" if m.group(1) in names else m.group(0), text)
+
+
 def _build(project: str, sid: str, kind: str, v: int | None) -> tuple[bytes, str, str]:
     base = _base_name(project, sid)
     if kind == "transcript":
         text = S.read_transcript(project, sid)
         if not text.strip():
             raise HTTPException(404, "The transcript is empty")
+        text = _named_speakers(project, sid, text)
         # BOM so Notepad / Word open the accents correctly
         return ("﻿" + text).encode("utf-8"), f"{base}_transcripcion.txt", "text/plain; charset=utf-8"
     if kind == "beautified":

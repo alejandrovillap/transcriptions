@@ -3,6 +3,7 @@
 
 import argparse
 import base64
+import json
 import os
 import signal
 import subprocess
@@ -71,7 +72,12 @@ pending_injections: queue.Queue[str] = queue.Queue()
 audio_chunks: list[np.ndarray] = []
 block_src: list = []   # (mic_rms, sys_rms) per 100 ms block, for source-aware speaker labels
 save_audio_flag = False
+voice_banks: list = []          # voicebank.VoiceBank: the project's, then the personal one (--voice-bank)
+voice_spool: dict | None = None # phrase audio (int16) for the voice clips of named speakers
+VOICE_SPOOL_MAX = 400 * 1024 * 1024
 mic_muted = threading.Event()   # set via --control-stdin MUTE/UNMUTE
+make_live_frames = None   # set while auto frames are on: creates live_frames on the first frame
+scene_ocr = None     # scene_ocr.SceneOcr, created together with live_frames
 live_frames = None   # autoframes.LiveFrames once auto frames are switched on (--auto-frames / AUTO ON)
 
 
@@ -516,6 +522,11 @@ def embed_worker(embedder, session_data):
             session_data["windows"].append(EmbeddingWindow(
                 vector=vector, t_start=t_start, t_end=t_end,
             ))
+            if voice_spool and t_end - t_start >= 1.5 and voice_spool["bytes"] < VOICE_SPOOL_MAX:
+                pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2")
+                voice_spool["items"].append((t_start, t_end, voice_spool["bytes"] // 2, len(pcm)))
+                voice_spool["file"].write(pcm.tobytes())
+                voice_spool["bytes"] += pcm.nbytes
             sys.stdout.write(f"\r\033[K[embedding] {count} phrases")
             sys.stdout.flush()
             events.emit_throttled("embedding", 1.0, "embedding", count=count)
@@ -652,8 +663,34 @@ def vad_loop(vad_model):
                     duration=round(len(speech_buffer) / SAMPLE_RATE, 1))
 
 
+def identify_voices(project_dir: Path, timestamp: str, data: dict, labels: list, params: dict, learn: bool = True):
+    """Name the session's speakers from the voice banks (sessions/<ts>/speakers.json), cut voice
+    clips from the phrase spool, and add the sure voices to the banks. Never fails the session."""
+    try:
+        import voiceid
+        events.emit("status", state="finalizing", detail="Recognizing speakers by voice")
+        if voice_spool:
+            voice_spool["file"].close()
+            voiceid.make_clips(project_dir, timestamp, voice_spool["path"], voice_spool["items"], data, labels)
+        side = voiceid.identify(project_dir, timestamp, voice_banks, data=data, labels=labels, params=params)
+        if not side:
+            return
+        if learn:
+            res = voiceid.learn(project_dir, timestamp, voice_banks, data=data, side=side)
+            side = voiceid.load_sidecar(project_dir, timestamp) or side
+            if res["added"]:
+                print(f"[voices] Voice bank: +{res['added']} samples"
+                      + (f", {res['people']} new voice(s)" if res["people"] else ""))
+        print("[voices] Speakers by voice:\n" + voiceid.console_table(side, voice_banks))
+        events.emit("speakers", names={str(k): v for k, v in voiceid.names_for(side, voice_banks).items()})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"[voices] Speaker recognition by voice failed: {e}", file=sys.stderr)
+
+
 def finalize_diarization(session_data, output_path, num_speakers, cluster_threshold,
-                         raw_text=None, prefix_text=""):
+                         raw_text=None, prefix_text="", refine=None):
     """Post-process: cluster embeddings, label words by speaker, rewrite transcript.
 
     raw_text: if given, written to .raw.txt (instead of renaming the provisional file).
@@ -681,6 +718,15 @@ def finalize_diarization(session_data, output_path, num_speakers, cluster_thresh
             print(f"[diarization] by source: {summary(windows, session_data['block_src'])}")
     if labels is None:
         labels = cluster_and_label(windows, num_speakers, cluster_threshold)
+    if refine and not num_speakers:   # a number the user set is kept
+        try:
+            refined = refine(labels)
+            if len(set(refined)) > len(set(labels)):
+                print(f"[voices] Split {len(set(refined)) - len(set(labels))} speaker(s) the voice bank / "
+                      "external transcript tell apart")
+            labels = refined
+        except Exception as e:
+            print(f"[voices] Splitting speakers by the voice bank failed: {e}", file=sys.stderr)
 
     n_speakers = len(set(labels))
     print(f"[diarization] Found {n_speakers} speaker(s).")
@@ -744,6 +790,7 @@ def finalize_diarization(session_data, output_path, num_speakers, cluster_thresh
     print(f"[diarization] Raw transcript kept: {raw_path}")
     print(f"[diarization] Diarized transcript: {output_path}")
     events.emit("diarization", state="done", speakers=n_speakers, path=str(output_path))
+    return labels
 
 
 def ocr_worker():
@@ -759,7 +806,12 @@ def ocr_worker():
             ocr_queue.task_done()
             break
 
+        # Automatic scenes come here only when Windows has no OCR (scene_ocr.py); at ~17 s each
+        # they must not hold up the end of the recording.
+        is_scene = Path(image_path).name.startswith("frame_")
         try:
+            if is_scene and stop_event.is_set():
+                continue
             if not Path(image_path).exists():
                 print(f"[OCR skip] file not found: {image_path}", file=sys.stderr)
                 continue
@@ -770,10 +822,12 @@ def ocr_worker():
             time_str = datetime.now().strftime("%H:%M:%S")
             sys.stdout.write(f"\r\033[K[{time_str}] [OCR done: {txt_path.name}]\n")
             sys.stdout.flush()
-            events.emit("ocr", path=image_path, txt=str(txt_path), chars=len(text))
+            if not is_scene:
+                events.emit("ocr", path=image_path, txt=str(txt_path), chars=len(text))
         except Exception as e:
             print(f"[OCR error] {e}", file=sys.stderr)
-            events.emit("ocr_error", path=image_path, message=str(e))
+            if not is_scene:
+                events.emit("ocr_error", path=image_path, message=str(e))
         finally:
             ocr_queue.task_done()
 
@@ -790,8 +844,17 @@ def helper_reader(proc):
             pending_injections.put(marker)
             ocr_queue.put(path)
             events.emit("screenshot", path=path)
+        elif line.startswith("SHARE:"):      # Windows build: somebody started / stopped sharing
+            try:
+                info = json.loads(line[len("SHARE:"):])
+                print(f"\r\033[K[frames] {info['state']} {info['app']}".rstrip())
+                events.emit("share", **info)
+            except Exception as e:
+                print(f"[frames] {e}", file=sys.stderr)
         elif line.startswith("FRAME:"):
             path = line[len("FRAME:"):]
+            if live_frames is None and make_live_frames is not None:
+                make_live_frames()
             if live_frames is not None:
                 live_frames.put(path)
             else:   # stray frame after AUTO OFF
@@ -813,6 +876,8 @@ def helper_reader(proc):
 def start_live_frames(frames_dir: Path, session_start: datetime, level1: bool = True):
     from autoframes import LiveFrames   # imported on demand: OpenCV is only needed for auto frames
     def on_scene(scene, kind):
+        if scene_ocr is not None and kind in ("new", "drift"):
+            scene_ocr.put(scene.id, scene.last_path or scene.path)
         if kind in ("new", "revisit", "drift"):
             wall = datetime.fromisoformat(scene.wall_start).strftime("%H:%M:%S")
             label = {"new": f"frame #{scene.id}", "revisit": f"frame #{scene.id} = #{scene.same_as}",
@@ -905,6 +970,7 @@ def setup_console():
 
 def main():
     global SILENCE_DURATION_MS
+    global voice_banks, voice_spool
     setup_console()
 
     parser = argparse.ArgumentParser(description="Real-time English/Spanish speech-to-text")
@@ -950,10 +1016,18 @@ def main():
     parser.add_argument("--asr-model", default=None,
                         help="Override the engine's model: a Whisper size, or an onnx-asr model name "
                              "(e.g. gigaam-v3-e2e-ctc)")
+    parser.add_argument("--voice-bank", action="append", default=[], metavar="DIR",
+                        help="Voice bank folder to name the speakers by voice (with --speakers). Give it "
+                             "twice for the project's bank and the personal one; the first one gets new people")
+    parser.add_argument("--no-voice-learn", action="store_true",
+                        help="Name speakers from the voice bank but don't add this session's voices to it")
     parser.add_argument("--auto-frames", type=float, default=0, metavar="SEC",
                         help="Capture the screen every SEC seconds and keep the frames that show "
                              "something new (projects/<project>/frames/<session>/); 0 = off. "
                              "With --control-stdin it can also be toggled with AUTO ON/OFF")
+    parser.add_argument("--frames-source", choices=["call", "area"], default="area",
+                        help="Auto frames: 'call' = only the screen shared in the meeting window, "
+                             "'area' = the capture area (default)")
     parser.add_argument("--no-frames-l1", action="store_true",
                         help="Auto frames without Level 1 (CLIP: drops faces, merges look-alike frames)")
     # Windows build (audio_sources.py)
@@ -1118,6 +1192,15 @@ def main():
             events.emit("status", state="loading", detail="Loading speaker model")
             embedder = SpeakerEmbedder(device=DEVICE)
             print("Speaker model loaded.")
+            if args.voice_bank:
+                try:
+                    import voiceid
+                    voice_banks = voiceid.open_banks(*args.voice_bank[:2])
+                    known = sum(1 for b in voice_banks for p in b.people.values() if p["kind"] == "named")
+                    print(f"Voice bank: {known} known people ({', '.join(str(b.root) for b in voice_banks)})")
+                except Exception as e:
+                    print(f"[voices] Voice bank not used: {e}", file=sys.stderr)
+                    voice_banks = []
             if num_speakers:
                 print(f"Diarization: {num_speakers} speaker(s)")
             else:
@@ -1149,6 +1232,17 @@ def main():
         daemon=True,
     )
     worker.start()
+
+    # Phrase audio for voice clips (named speakers get a short recording in the voice bank)
+    if enable_diarization and voice_banks:
+        try:
+            sdir = project_dir / "sessions" / timestamp
+            sdir.mkdir(parents=True, exist_ok=True)
+            voice_spool = {"path": sdir / f"phrases-{datetime.now():%H%M%S}.raw", "items": [], "bytes": 0}
+            voice_spool["file"] = open(voice_spool["path"], "wb")
+        except OSError as e:
+            print(f"[voices] No voice clips this time: {e}", file=sys.stderr)
+            voice_spool = None
 
     # Start embed worker if diarization enabled
     if enable_diarization:
@@ -1190,14 +1284,30 @@ def main():
     frames_interval = args.auto_frames or 1.0
     frames_lock = threading.Lock()
 
-    def set_auto_frames(on: bool):
-        global live_frames
+    def open_live_frames():
+        global live_frames, scene_ocr
         with frames_lock:
-            if on and live_frames is None:
+            if live_frames is None and not stop_event.is_set():
+                from scene_ocr import SceneOcr
+                scene_ocr = SceneOcr(fallback=ocr_queue.put)
                 live_frames = start_live_frames(frames_dir, session_data["start_time"],
                                                 level1=not args.no_frames_l1)
+
+    call_only = args.frames_source == "call"
+
+    def set_auto_frames(on: bool):
+        global make_live_frames
+        if on:
+            # Shared screen only: CLIP (600 MB) loads when somebody shares, not in every call.
+            make_live_frames = open_live_frames
+            if not call_only:
+                open_live_frames()
+        else:
+            make_live_frames = None
+        with frames_lock:
             try:
-                screenshot_proc.stdin.write(f"AUTO {frames_interval}\n" if on else "AUTO OFF\n")
+                screenshot_proc.stdin.write(
+                    f"AUTO {frames_interval}{' CALL' if call_only else ''}\n" if on else "AUTO OFF\n")
                 screenshot_proc.stdin.flush()
             except Exception as e:
                 print(f"[frames] helper command failed: {e}", file=sys.stderr)
@@ -1301,6 +1411,8 @@ def main():
         if enable_diarization:
             embed_queue.put(None)
             embed_queue.join()
+        if scene_ocr is not None:
+            scene_ocr.close()
         ocr_queue.put(None)
         ocr_queue.join()
         output_file.close()
@@ -1358,10 +1470,29 @@ def main():
 
             if diar_data is session_data:
                 diar_data["block_src"] = block_src
-            finalize_diarization(
+            refine = None
+            if voice_banks:
+                import voiceid
+                refine = lambda labels: voiceid.refine_labels(project_dir, timestamp, diar_data, labels, voice_banks)
+            labels = finalize_diarization(
                 diar_data, output_path, num_speakers, args.cluster_threshold,
-                raw_text=raw_text, prefix_text=prefix_for_output,
+                raw_text=raw_text, prefix_text=prefix_for_output, refine=refine,
             )
+            if labels and voice_banks:
+                identify_voices(project_dir, timestamp, diar_data, labels,
+                                {"num_speakers": num_speakers, "threshold": args.cluster_threshold},
+                                learn=not args.no_voice_learn)
+
+        if live_frames is not None and live_frames.store.scenes:
+            # Before "finished": the annotated version may start right after it.
+            try:
+                import select_frames
+                res = select_frames.auto_select(args.project, timestamp)
+                if res:
+                    print(f"[frames] {sum(r['selected'] for r in res['scenes'])} of {len(res['scenes'])} "
+                          "scene(s) picked for the annotated version")
+            except Exception as e:
+                print(f"[frames] could not pick scenes: {e}", file=sys.stderr)
 
         print(f"Transcript saved to: {output_path}")
         events.emit("finished", transcript_path=str(output_path.resolve()))

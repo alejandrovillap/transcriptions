@@ -230,6 +230,47 @@ que muestran algo nuevo. Se activa con **Escenas automáticas** antes de grabar,
 
 Las escenas se guardan en `projects\<proyecto>\frames\<sesión>\`.
 
+### Solo lo que se comparte en la llamada
+
+Por defecto las escenas automáticas no miran toda la pantalla: buscan la ventana de la reunión
+(Teams, Zoom, Webex, o Google Meet en el navegador), en cualquier monitor, y guardan solo el
+recuadro de lo que alguien está compartiendo. Si nadie comparte, no se captura nada. Se cambia en
+**Configuración → Grabación → Las escenas capturan**.
+
+- Si no está claro cuál es la ventana de la reunión, no captura. Tampoco si está minimizada, o si
+  la pestaña de la reunión no está al frente en el navegador.
+- Cuando compartes tú, tu pantalla no aparece en la ventana de la llamada, así que no se captura.
+- Es una detección visual (`call_window.py`): puede no reconocer una portada con una sola línea de
+  texto, o código oscuro sobre un fondo casi del mismo color.
+- El **texto de cada escena** se lee en tu equipo con el OCR de Windows (`scene_ocr.py`,
+  `ocr_windows.ps1`), y es lo que usa la versión anotada. Las imágenes no salen del equipo; ese
+  texto sí se envía a Claude al generar la versión anotada.
+- Al terminar la grabación se **eligen solas las 10 mejores**; el resto queda oculto y se recupera
+  con el ojo. Lo que ocultaste a mano sigue oculto.
+
+## Banco de voces (quién es quién)
+
+Tomado del proyecto original (versión 1.8) y adaptado. Cada proyecto guarda las voces que escucha
+(`projects\<proyecto>\voices\`), y un banco **personal** guarda la tuya y la de la gente que ves en
+todos los proyectos (`.webui\personal-voices\`). Todo se calcula en tu equipo; no cuesta nada.
+
+- Al **terminar una grabación** (con *Hablantes* encendido) cada "Hablante N" se compara con las voces
+  conocidas: las seguras se nombran solas, las dudosas aparecen como *Nombre?*. Si el banco
+  reconoce a dos personas dentro de un mismo hablante, lo separa.
+- Barra **¿Quién habló?** sobre la transcripción: clic en un hablante para decir quién es (una
+  persona conocida, *Persona nueva…*, *Soy yo*, *Es la misma persona que…* o *No sé quién es*). Basta
+  nombrar una voz una vez: las demás reuniones donde habló reciben el nombre, y las siguientes
+  llamadas ya la reconocen. *Aceptar todos los nombres* confirma las sugerencias.
+- **Voces del proyecto**: renombrar, unir, separar, borrar, pasar al banco personal, escuchar (si hay
+  clip), y *Aprender de reuniones anteriores* (recorre las sesiones grabadas; omite las que quedaron
+  partidas en más de 12 hablantes, de antes de las mejoras de diarización).
+- La transcripción guarda los números (`[Speaker N]`); los nombres se muestran en pantalla, en la
+  descarga de la transcripción (solo los seguros o confirmados) y en la versión anotada, que los recibe
+  en su instrucción.
+- Clips de voz: al grabar se guardan ~8 s por hablante en `sessions\<sesión>\voice_clips\`.
+- Configuración → Grabación → *Banco de voces*: encender/apagar y si aprende de cada reunión.
+- Consola: `.venv\Scripts\python voices.py list --bank projects\<proyecto>\voices`.
+
 ## Otras funciones
 
 - **Pausar el micrófono** (botón *Pausa* / *Reanudar*) sin detener la grabación.
@@ -267,7 +308,9 @@ Las escenas se guardan en `projects\<proyecto>\frames\<sesión>\`.
 | `minutes.py`, `minutes_api.py` | Minutas |
 | `vault.py` | Vault de reuniones: archivar minutas, índices, glosario |
 | `autoframes.py`, `frames_l1.py`, `video_detect.py`, `select_frames.py`, `similar.py` | Escenas automáticas |
+| `call_window.py`, `scene_ocr.py`, `ocr_windows.ps1` | Pantalla compartida en la llamada y texto de cada escena |
 | `speaker_id.py`, `rediarize.py` | Diarización y re-diarización |
+| `voicebank.py`, `voiceid.py`, `voices.py`, `voices_api.py`, `web/voices.js` | Banco de voces: nombrar a los hablantes por su voz |
 | `web/` | Interfaz (HTML/CSS/JS sin compilación; `i18n.js` traduce al español) |
 | `setup.bat`, `webui.bat`, `record.bat`, `callwatch.bat` | Instalar y lanzar |
 

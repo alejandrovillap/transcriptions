@@ -137,16 +137,30 @@ def score_scenes(project: str, sid: str) -> list[dict]:
     return rows
 
 
-def select(project: str, sid: str, n: int = 10, apply: bool = True) -> dict:
+def _ocr_words(path: str) -> set[str] | None:
+    txt = Path(path).with_suffix(".txt")
+    return set(re.findall(r"\w{3,}", txt.read_text(encoding="utf-8", errors="replace").lower())) if txt.exists() else None
+
+
+def _other_text(a: set[str] | None, b: set[str] | None) -> bool:
+    return bool(a and b) and len(a & b) / len(a | b) < 0.7
+
+
+def select(project: str, sid: str, n: int = 10, apply: bool = True, exclude: set[int] = frozenset()) -> dict:
     """Score, mark the top N; with apply, hide every other frame (and show the picked ones)."""
     rows = score_scenes(project, sid)
     # Level 1 marks look-alikes (extra.l1_near); pick at most one of each such pair.
     near = {sc["id"]: sc.get("extra", {}).get("l1_near") for sc in load_scenes(project, sid)}
+    # Windows build: slides of one template look alike too. Different text = not a look-alike.
+    texts = {r["id"]: _ocr_words(r["path"]) for r in rows}
+    near = {k: v for k, v in near.items() if not _other_text(texts.get(k), texts.get(v))}
     picked: set[int] = set()
     for r in rows:
         other = near.get(r["id"])
         twins = {other} | {k for k, v in near.items() if v == r["id"]}
-        r["selected"] = len(picked) < n and not (twins & picked)
+        r["selected"] = len(picked) < n and not (twins & picked) and r["id"] not in exclude
+        if r["id"] in exclude:
+            r["by_hand"] = True
         if r["selected"]:
             picked.add(r["id"])
         elif twins & picked:
@@ -159,6 +173,23 @@ def select(project: str, sid: str, n: int = 10, apply: bool = True) -> dict:
         vis["frames"] = [r["id"] for r in rows if not r["selected"]]
         S.save_visibility(project, sid, vis)
     return result
+
+
+AUTO_N = 10
+
+
+def auto_select(project: str, sid: str, n: int = AUTO_N) -> dict | None:
+    """Pick at the end of a recording without a click (main.py). Frames the user hid by hand
+    during the call stay hidden."""
+    if not load_scenes(project, sid):
+        return None
+    sel_path = frames_dir(project, sid) / "selection.json"
+    auto_hidden = set()
+    if sel_path.exists():               # continued session: not picked then ≠ hidden by the user
+        auto_hidden = {r["id"] for r in json.loads(sel_path.read_text(encoding="utf-8"))["scenes"]
+                       if not r["selected"] and not r.get("by_hand")}
+    by_hand = set(S.load_visibility(project, sid)["frames"]) - auto_hidden
+    return select(project, sid, n, exclude=by_hand)
 
 
 def frames_payload(project: str, sid: str) -> dict:

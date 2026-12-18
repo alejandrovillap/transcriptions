@@ -37,6 +37,7 @@ import audio_api     # Windows build: audio device list (audio_sources.py)
 import downloads_api # Windows build: transcript / annotated / minutes downloads
 import beautify_direct # Windows build: Beautify in one generation (no agent)
 import session_admin_api # Windows build: rename a session / move it to another project
+import voices_api    # voice bank: name speakers by voice (voicebank.py, voiceid.py)
 import claude_cli
 import select_frames as SF
 import sessions as S
@@ -141,6 +142,8 @@ class Recorder:
         self.muted = False
         self.auto_frames = False
         self.frame_stats: dict = {}
+        self.frames_source = "call"
+        self.share: dict = {}           # Windows build: is somebody sharing (call_window.py)
         self.session_start: datetime | None = None
         # speech = seconds of the phrase being recorded (None = silence);
         # current = chunk Whisper is working on; pending = chunks waiting in the queue
@@ -157,6 +160,7 @@ class Recorder:
             "engine": self.engine, "diarization": self.diarization, "error": self.error, "active": self.active,
             "activity": self.activity, "options": self.options, "pipeline": self.pipeline,
             "muted": self.muted, "auto_frames": self.auto_frames, "frame_stats": self.frame_stats,
+            "share": self.share, "frames_source": self.frames_source,
             "minutes": self.options.get("minutes"),
         }
 
@@ -213,10 +217,14 @@ class Recorder:
         if speakers != "off":
             cmd += ["--speakers", speakers]
             self.diarization = True
+            cmd += voices_api.recorder_args(project, settings)   # voice bank: name speakers by voice
         if opts.get("save_audio"):
             cmd.append("--save-audio")
         if opts.get("auto_frames"):
             cmd += ["--auto-frames", "1"]
+        # also without --auto-frames: they can be switched on during the recording
+        self.frames_source = "area" if settings.get("frames_source") == "area" else "call"
+        cmd += ["--frames-source", self.frames_source]
         # mic + what you hear (audio_sources.py)
         if opts.get("system_audio", settings.get("system_audio", True)):
             cmd.append("--system-audio")
@@ -430,6 +438,9 @@ class Recorder:
         elif t == "auto_frames":
             self.auto_frames = bool(ev.get("on"))
             hub.emit({"type": "recorder", **self.snapshot()})
+        elif t == "share":
+            self.share = {k: v for k, v in ev.items() if k not in ("type", "ts")}
+            hub.emit({"type": "recorder", **self.snapshot()})
         elif t == "frame_scene":
             scene = {k: v for k, v in ev.items() if k not in ("type", "ts")}
             scene["url"] = S.file_url(ev["path"])
@@ -642,6 +653,8 @@ class BeautifyJobs:
                    finished=time.time(), record=rec)
         self.step(job, {"done": "Finished", "failed": "Failed", "cancelled": "Cancelled"}[rec["status"]])
         hub.emit({"type": "session_changed", "project": job["project"], "sid": job["sid"]})
+        if rec["status"] == "done":
+            voices_api.after_beautify(job["project"], job["sid"])   # names Beautify found → speakers
         if recorder.active and recorder.project == job["project"] and recorder.sid == job["sid"]:
             for shot in recorder.shots.values():
                 if shot["name"] in rec.get("screenshots", []) and rec["status"] == "done":
@@ -824,6 +837,8 @@ app.include_router(minutes_api.router)
 app.include_router(audio_api.router)
 app.include_router(downloads_api.router)
 app.include_router(session_admin_api.router)
+app.include_router(voices_api.router)
+voices_api.hub = hub
 
 
 def _session_busy(project: str, sid: str) -> str:
@@ -839,6 +854,8 @@ def _session_busy(project: str, sid: str) -> str:
 
 
 session_admin_api.busy = _session_busy
+session_admin_api.after_move = voices_api.on_session_moved
+voices_api.busy = _session_busy
 S.PROJECTS_DIR.mkdir(exist_ok=True)
 app.mount("/files", StaticFiles(directory=str(S.PROJECTS_DIR)), name="files")
 app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")

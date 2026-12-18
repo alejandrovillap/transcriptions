@@ -6,6 +6,7 @@
 //   2. Settings dialog in tabs: Audio · Recording · AI · Project.
 //   3. ES / EN switch next to the theme button (i18n.js).
 //   4. Download menu.  5. Session actions: rename, move to another project.
+//   6. Auto frames: what to capture, and whether somebody is sharing.
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -58,7 +59,7 @@
     const fsOf = re => $$('fieldset', body).find(f => re.test($('legend', f)?.textContent || ''));
     const tabs = [
       { k: 'audio', name: 'Audio', rows: [row('setMic'), row('setOut')] },
-      { k: 'rec', name: 'Recording', rows: [row('setPy'), row('setL1')] },
+      { k: 'rec', name: 'Recording', rows: [row('setPy'), row('setFrSrc'), row('setL1')] },
       { k: 'ai', name: 'AI', rows: fsOf(/^(AI|IA)$/) ? $$('.frow', fsOf(/^(AI|IA)$/)) : [] },
       { k: 'proj', name: 'Project', rows: fsOf(/^(Project|Proyecto)/) ? $$('.frow', fsOf(/^(Project|Proyecto)/)) : [],
         label: $('legend', fsOf(/^(Project|Proyecto)/) || document.createElement('i'))?.textContent },
@@ -239,14 +240,52 @@
     if (b) b.hidden = typeof st === 'undefined' || !st.sid || !st.session;
   }
 
+  // ── 6. Auto frames: only what is shared in the call (call_window.py) ────────
+  function addFramesSource(modal) {
+    const row = $('#setL1', modal)?.closest('.frow');
+    if (!row || $('#setFrSrc', modal) || typeof st === 'undefined') return;
+    const el = document.createElement('div');
+    el.className = 'frow';
+    el.innerHTML = `<label for="setFrSrc">${T('Auto frames capture')}</label><div><select class="field" id="setFrSrc">
+      <option value="call">${T('Only the screen shared in the call')}</option>
+      <option value="area">${T('The whole capture area')}</option></select>
+      <div class="help">${T('Looks for the Teams, Zoom, Webex or Google Meet window and keeps only what is being shared. Nothing is captured while nobody shares.')}</div></div>`;
+    const sel = $('select', el);
+    sel.value = st.settings.frames_source === 'area' ? 'area' : 'call';
+    sel.onchange = async () => {
+      try { st.settings = await api('POST', '/api/settings', { frames_source: sel.value }); toast(T('Settings saved'), 'ok'); }
+      catch (e) { fail(e); }
+    };
+    row.before(el);
+  }
+
+  function syncShareState() {
+    const box = $('#framesBar .fb-stats');
+    const r = typeof st !== 'undefined' && st.recorder;
+    if (!box || !r || !r.active || !r.auto_frames || r.frames_source !== 'call' || !$('.auto-dot', box)) return;
+    const s = r.share || {};
+    const text = { sharing: 'Capturing the shared screen', no_window: 'Meeting window not found or minimized',
+                   error: 'Shared-screen detection is not available' }[s.state] || 'Waiting for someone to share';
+    let tag = $('.win-share', box);
+    if (!tag) {
+      tag = document.createElement('span');
+      tag.className = 'win-share';
+      if (!st.frames.stats) [...box.childNodes].forEach(n => { if (n.nodeType === 3) n.remove(); });
+      box.appendChild(tag);
+    }
+    const want = `${st.frames.stats ? ' · ' : ' '}${T(text)}${s.app && s.state !== 'no_window' ? ` (${s.app})` : ''}`;
+    if (tag.textContent !== want) tag.textContent = want;
+  }
+
   function run() {
+    syncShareState();
     addDownloadButton();
     syncDownloadButton();
     addSessionActions();
     syncSessionActions();
     enhanceControl();
     const modal = $('.modal');
-    if (modal) enhanceSettings(modal);
+    if (modal) { addFramesSource(modal); enhanceSettings(modal); }
   }
 
   addLangSwitch();

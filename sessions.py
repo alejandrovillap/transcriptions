@@ -38,9 +38,13 @@ DEFAULT_SETTINGS = {
     "mic_device": "",                 # Windows build: empty = Windows default microphone
     "output_device": "",              # Windows build: empty = all outputs
     "auto_frames": False,             # automatic screen frames (autoframes.py) from the start
+    "frames_source": "call",          # Windows build: call = only the screen shared in the meeting window | area = capture area
     "frames_l1": True,                # auto frames Level 1 (frames_l1.py, CLIP); off = Level 0 only
     "recorder_python": "",            # empty = same interpreter as server.py
     "vault_dir": "",                  # private meetings vault (vault.py); empty = off
+    "voice_bank": True,               # name the speakers by voice (project + personal voice banks)
+    "voice_learn": True,              # add each session's recognized voices to the banks
+    "voice_learn_beautify": False,    # learn from Beautify's speaker names without a confirmation
     "last_project": "",
 }
 

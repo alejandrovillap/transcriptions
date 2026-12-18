@@ -171,6 +171,13 @@ window.I18N = (() => {
     'What open questions should I follow up on?': '¿Qué temas abiertos debo dar seguimiento?',
     'Ask anything about this transcript.': 'Pregunta lo que quieras sobre esta transcripción.',
     // Windows build (windows.js)
+    'Auto frames capture': 'Las escenas capturan', 'Only the screen shared in the call': 'Solo la pantalla compartida en la llamada',
+    'The whole capture area': 'Toda el área de captura',
+    'Looks for the Teams, Zoom, Webex or Google Meet window and keeps only what is being shared. Nothing is captured while nobody shares.':
+      'Busca la ventana de Teams, Zoom, Webex o Google Meet y guarda solo lo que se comparte. Si nadie comparte, no captura nada.',
+    'Capturing the shared screen': 'Capturando la pantalla compartida', 'Waiting for someone to share': 'Esperando a que alguien comparta',
+    'Meeting window not found or minimized': 'No se encontró la ventana de la reunión o está minimizada',
+    'Shared-screen detection is not available': 'La detección de pantalla compartida no está disponible',
     'Options': 'Opciones', 'Recording': 'Grabación', 'Audio': 'Audio',
     'Rename the session or move it to another project': 'Renombrar la sesión o moverla a otro proyecto',
     'Rename…': 'Renombrar…', 'Give the call a name you will recognize': 'Ponle a la llamada un nombre que reconozcas',
@@ -224,7 +231,7 @@ window.I18N = (() => {
     [/^Recording finished · (.*)$/, (m, r) => `Grabación terminada · ${r}`],
   ];
   // user content: never translated
-  const SKIP = '#transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
+  const SKIP = '.vb-name, .vb-pn, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
 
   function tr(s) {
     const t = s.trim();

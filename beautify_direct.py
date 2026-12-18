@@ -108,6 +108,15 @@ def build_prompt(spec: dict) -> str:
     if notes or glossary:
         parts.append("## USER NOTES (authoritative: names, roles, client, terms; apply every "
                      "'heard → meant' correction everywhere)\n" + "\n".join(x for x in (notes, glossary) if x))
+    try:
+        import voiceid
+        voices = voiceid.beautify_block(voiceid.load_sidecar(S.project_dir(project), sid), voiceid.banks_for(project))
+    except Exception:
+        voices = ""
+    if voices:
+        parts.append("## SPEAKERS RECOGNIZED BY VOICE (the [Speaker N] numbers of the transcript, matched "
+                     "against the project's voice bank). Use these names for those speakers; 'confirmed' and "
+                     "'sure' ones are reliable, 'probably' ones need support from the content.\n" + voices)
     if minutes_txt:
         parts.append("## EARLIER MINUTES OF THIS PROJECT (only for names, roles and context)\n" + minutes_txt)
     parts.append("## SCREENSHOTS (time, exact src to use, OCR text)\n" + ("\n".join(shots) or "(none)"))

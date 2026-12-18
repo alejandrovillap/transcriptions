@@ -28,6 +28,7 @@ import sessions as S
 
 router = APIRouter()
 busy = lambda project, sid: ""   # noqa: E731 — server.py: reason the session can't be moved, '' if free
+after_move = None                # server.py: voices_api.on_session_moved (its voices follow it)
 
 TEXT_SUFFIXES = {".txt", ".json", ".jsonl", ".html", ".md"}
 
@@ -189,6 +190,12 @@ async def move(project: str, sid: str, data: dict = Body(...)):
     if reason:
         raise HTTPException(409, reason)
     try:
-        return await asyncio.to_thread(move_session, project, sid, str(data.get("project", "")))
+        out = await asyncio.to_thread(move_session, project, sid, str(data.get("project", "")))
     except ValueError as e:
         _err(e)
+    if after_move:
+        try:
+            out["voices"] = await asyncio.to_thread(after_move, project, out["project"], out["sid"])
+        except Exception as e:      # the move itself is done; the voices can be fixed by hand
+            out["voices_error"] = str(e)
+    return out

@@ -458,6 +458,7 @@ class FrameTriage:
         if old and old != lp:
             try:
                 os.unlink(old)
+                Path(old).with_suffix(".txt").unlink(missing_ok=True)   # its OCR text
             except OSError:
                 pass
         self.current_small = small
@@ -544,6 +545,7 @@ class LiveFrames:
         self.triage = FrameTriage(self.store, params, filters=level1_filters(level1),
                                   on_scene=on_scene, on_stats=on_stats)
         self.q: queue.Queue = queue.Queue()
+        self.closing = False
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
@@ -556,6 +558,11 @@ class LiveFrames:
             if item is None:
                 break
             ts, path = item
+            for f in self.triage.filters:       # Windows build: created on the first shared frame;
+                if hasattr(f, "ready"):         # let the smart filter load instead of skipping it
+                    for _ in range(60):
+                        if f.ready.wait(0.5) or getattr(f, "failed", None) or self.closing:
+                            break
             # Falling behind (e.g. CPU busy with ASR): skip stale frames, keep the newest.
             if self.q.qsize() > 3:
                 try:
@@ -570,6 +577,7 @@ class LiveFrames:
                 print(f"[frames] triage error: {e}", file=sys.stderr)
 
     def close(self):
+        self.closing = True
         self.q.put(None)
         self.thread.join(timeout=10)
         self.triage.close()

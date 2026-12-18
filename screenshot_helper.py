@@ -11,6 +11,8 @@ Modes:
       screenshot, so the capture area can be changed while recording.
       "AUTO <seconds>" starts automatic frames: every <seconds> a JPEG of the capture
       area goes to <output-dir>/.frames/ and "FRAME:<path>" is printed (no flash).
+      "AUTO <seconds> CALL": only the screen shared in the meeting window (call_window.py);
+      nothing is captured while nobody shares. "SHARE:{json}" tells when that changes.
       "AUTO OFF" stops them. main.py decides which frames are worth keeping.
   screenshot_helper.py --select-region     Drag-select overlay -> prints REGION:{json}
   screenshot_helper.py --pick-window       Click-a-window overlay -> prints WINDOW:{json}
@@ -363,6 +365,81 @@ def crop_fraction(img: Image.Image, crop: dict | None) -> Image.Image:
     return img
 
 
+def window_class(hwnd) -> str:
+    buf = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, buf, 256)
+    return buf.value
+
+
+class CallFrames:
+    """Source of automatic frames limited to the screen shared in the meeting window."""
+
+    FIND_SEC = 3.0      # how often the list of windows is looked through again
+
+    def __init__(self):
+        import cv2
+        import numpy
+        import call_window
+        cv2.setNumThreads(1)        # stay out of the recognizer's way
+        self.np, self.cw = numpy, call_window
+        self.tracker = call_window.ShareTracker()
+        self.main_seen: set[int] = set()
+        self.window: dict | None = None
+        self.looked = 0.0
+        self.reported = None
+
+    def _find(self):
+        self.looked = time.monotonic()
+        wins = []
+        for h in visible_windows():
+            if not user32.IsIconic(h):
+                l, t, r, b = window_rect(h)
+                wins.append({"id": h, "owner": _owner(h), "title": _title(h), "cls": window_class(h),
+                             "area": (r - l) * (b - t)})
+        win = self.cw.pick_call_window(wins, self.main_seen)
+        if (win or {}).get("id") != (self.window or {}).get("id"):
+            self.tracker.reset()
+        self.window = win
+
+    def _report(self, state: str):
+        now = (state, (self.window or {}).get("app", ""))
+        if now != self.reported:
+            self.reported = now
+            emit("SHARE:" + json.dumps({"state": now[0], "app": now[1]}))
+
+    def grab(self) -> Image.Image | None:
+        """The shared screen, or None (no meeting window, minimized, nobody shares)."""
+        if time.monotonic() - self.looked >= self.FIND_SEC or self.window is None:
+            self._find()
+        hwnd = self.window and self.window["id"]
+        # A browser window is the meeting only while its tab is in front: check the title each time.
+        if not hwnd or user32.IsIconic(hwnd) or _title(hwnd).strip() != self.window["title"].strip():
+            self.looked = 0.0
+            self.tracker.reset()
+            self._report("no_window")
+            return None
+        img = print_window(hwnd)
+        if img is None:
+            return None
+        rect = self.tracker.update(self.np.asarray(img)[:, :, ::-1])
+        self._report("sharing" if self.tracker.sharing else "waiting")
+        if rect is None:
+            return None
+        return crop_fraction(img, dict(zip("xywh", rect)))
+
+
+def save_frame(out_dir: str, img: Image.Image):
+    frames = Path(out_dir) / ".frames"
+    frames.mkdir(parents=True, exist_ok=True)
+    path = str(frames / (f"frame_{datetime.now():%Y%m%d_%H%M%S_%f}"[:-3] + ".jpg"))
+    try:
+        img.convert("RGB").save(path, "JPEG", quality=85)
+    except Exception as e:
+        log(f"failed to write JPEG: {e}")
+        return
+    emit(f"FRAME:{path}")
+
+
 def take_frame(out_dir: str, config_path: str | None):
     frames = Path(out_dir) / ".frames"
     frames.mkdir(parents=True, exist_ok=True)
@@ -393,7 +470,7 @@ class AutoFrames:
         self._stop: threading.Event | None = None
         self._lock = threading.Lock()
 
-    def set(self, interval: float | None):
+    def set(self, interval: float | None, call_only: bool = False):
         with self._lock:
             if self._stop:
                 self._stop.set()
@@ -402,13 +479,29 @@ class AutoFrames:
                 log("auto frames off")
                 return
             stop = self._stop = threading.Event()
-            threading.Thread(target=self._run, args=(interval, stop), daemon=True).start()
-            log(f"auto frames every {interval}s")
+            threading.Thread(target=self._run, args=(interval, stop, call_only), daemon=True).start()
+            log(f"auto frames every {interval}s" + (" (shared screen of the call only)" if call_only else ""))
 
-    def _run(self, interval: float, stop: threading.Event):
+    def _run(self, interval: float, stop: threading.Event, call_only: bool = False):
+        call = None
+        if call_only:
+            try:
+                call = CallFrames()
+            except Exception as e:      # never fall back to the whole screen
+                log(f"shared-screen detection not available: {e}")
+                emit("SHARE:" + json.dumps({"state": "error", "app": "", "message": str(e)}))
+                return
         nxt = time.monotonic()
         while not stop.is_set():
-            take_frame(self.out_dir, self.config_path)
+            if call is not None:
+                try:
+                    img = call.grab()
+                    if img is not None and not stop.is_set():
+                        save_frame(self.out_dir, img)
+                except Exception as e:
+                    log(f"shared-screen capture failed: {e}")
+            else:
+                take_frame(self.out_dir, self.config_path)
             nxt += interval
             delay = nxt - time.monotonic()
             if delay < 0:            # capture took longer than the interval: skip missed ticks
@@ -474,6 +567,13 @@ def run_daemon(out_dir: str, config_path: str | None):
 
     auto = AutoFrames(out_dir, config_path)
 
+    # For CallFrames. Must happen before the stdin thread starts: on Windows loading numpy's
+    # DLLs hangs forever while another thread is blocked reading a pipe on stdin.
+    try:
+        import call_window  # noqa: F401
+    except Exception as e:
+        log(f"shared-screen detection not available: {e}")
+
     def stdin_reader():
         for line in sys.stdin:
             cmd = line.strip()
@@ -481,13 +581,16 @@ def run_daemon(out_dir: str, config_path: str | None):
                 threading.Thread(target=take_screenshot, args=(out_dir, config_path), daemon=True).start()
             elif cmd.upper().startswith("AUTO"):
                 arg = cmd[4:].strip()
+                call_only = arg.upper().endswith("CALL")
+                if call_only:
+                    arg = arg[:-4].strip()
                 if arg.upper() == "OFF":
                     auto.set(None)
                 else:
                     try:
-                        auto.set(float(arg) if arg else 1.0)
+                        auto.set(float(arg) if arg else 1.0, call_only)
                     except ValueError:
-                        auto.set(1.0)
+                        auto.set(1.0, call_only)
         auto.set(None)   # stdin closed: main.py is gone
 
     threading.Thread(target=stdin_reader, daemon=True).start()
