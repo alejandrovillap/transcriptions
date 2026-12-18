@@ -39,6 +39,26 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
   - Los avisos del vigilante («Llamada detectada», «Grabando») tienen el botón **Briefing**.
   - Muestra el estado (G) en corto, la última reunión y lo que la memoria del proyecto tiene sobre el título de la ventana de la reunión.
 
+### Otras plataformas (siguiente gran bloque)
+- [ ] **L · Versión para Mac**, por si cambias a MacBook.
+  - El proyecto del autor nació en Mac, así que la base (grabación, Parakeet, Beautify) ya corre ahí.
+  - Hay que portar lo propio de esta versión. Ya está separado en módulos (`*_api.py`, `web/*.js`), pero varias piezas usan APIs de Windows y en Mac necesitan su equivalente:
+    - el vigilante de llamadas, el ícono de la bandeja y los avisos (`call_watcher.py`);
+    - el audio del sistema por WASAPI (`audio_sources.py`);
+    - las capturas de la ventana de la reunión (`screenshot_helper.py`, `call_window.py`);
+    - la tarea programada.
+  - En Mac el audio del sistema requiere un dispositivo virtual (por ejemplo BlackHole) o ScreenCaptureKit.
+  - **Riesgo:** dos sistemas que mantener. Conviene un repositorio con las dos plataformas, sin duplicar lo común.
+- [ ] **M · Grabar desde el teléfono Android** y que todo quede conectado.
+  - Una app sencilla, o una PWA, que grabe la reunión presencial o la llamada en altavoz y suba el audio.
+  - El equipo lo transcribe al llegar y lo agrega al proyecto, con resumen, hechos, estado y memoria, igual que una llamada.
+  - **Decisión previa: dónde vive "la nube".** Hoy todo es local y el texto no sale de tu equipo. Las opciones son:
+    - **OneDrive o Google Drive:** una carpeta "bandeja de entrada" que el equipo vigila. Es lo más simple, pero sube audio de reuniones a la nube.
+    - **Tu propio servidor**, accesible por VPN o Tailscale: el audio no sale de tus equipos.
+    - **Un servicio en la nube** que también transcriba. Es lo más cómodo y lo más expuesto.
+  - Depende también de la decisión del **respaldo del vault** (abajo): conviene resolver ambas con la misma nube.
+  - Grabar llamadas de celular desde Android está muy limitado por el sistema. Lo realista es grabar reuniones presenciales o llamadas en altavoz.
+
 ### Estacionado
 - **D** · Tablero de acuerdos que se actualiza solo.
 - **H** · Notas a mano del Boox dentro de la sesión.
@@ -89,7 +109,8 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 | Fecha | Commit | Qué |
 |---|---|---|
-| 2026-12-18 | (este) | Interfaz: textos y fechas en español en los menús de proyectos y sesiones |
+| 2026-12-18 | (este) | Backlog: versión para Mac (L) y grabación desde Android con nube (M) |
+| 2026-12-18 | 11208ec | Interfaz: textos y fechas en español en los menús de proyectos y sesiones |
 | 2026-12-18 | fe17925 | Corregir un nombre o término en todo el proyecto (Hayat → Hyatt); las grabaciones toman el nombre de la reunión y se ven con fecha y hora |
 | 2026-12-18 | 72bf08c | Estado del proyecto que se actualiza solo y briefing antes de la llamada (fase 3) |
 | 2026-12-18 | 7387a22 | Memoria del proyecto: índice local, Preguntar a todas las reuniones, versión anotada con reuniones anteriores (fase 2) |
