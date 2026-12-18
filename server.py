@@ -655,6 +655,7 @@ class BeautifyJobs:
         hub.emit({"type": "session_changed", "project": job["project"], "sid": job["sid"]})
         if rec["status"] == "done":
             voices_api.after_beautify(job["project"], job["sid"])   # names Beautify found → speakers
+        await minutes_api.on_beautify_finished(job["project"], job["sid"], rec["status"])
         if recorder.active and recorder.project == job["project"] and recorder.sid == job["sid"]:
             for shot in recorder.shots.values():
                 if shot["name"] in rec.get("screenshots", []) and rec["status"] == "done":
@@ -833,6 +834,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 minutes_api.hub = hub
+minutes_api.beautify_running = lambda p, s: jobs.jobs.get((p, s), {}).get("status") == "running"
 app.include_router(minutes_api.router)
 app.include_router(audio_api.router)
 app.include_router(downloads_api.router)

@@ -109,6 +109,46 @@ async def minutes_start(project: str, sid: str):
     return public(job)
 
 
+# ── minutes right after the final version (the UI's "Final + minutes") ──────
+after_final: set[tuple[str, str]] = set()     # sessions waiting for their final version
+
+
+@router.post("/api/projects/{project}/sessions/{sid}/minutes/after-final")
+async def minutes_after_final(project: str, sid: str):
+    """Write the minutes as soon as the session's running Beautify finishes (or now if none
+    is running and a finished version exists)."""
+    try:
+        S.safe_name(project), S.safe_name(sid)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    after_final.add((project, sid))
+    if beautify_running(project, sid):
+        return {"queued": True}
+    after_final.discard((project, sid))
+    return {"queued": False, "job": await minutes_start(project, sid)}
+
+
+beautify_running = lambda project, sid: False   # noqa: E731 — server.py: is a Beautify running?
+
+
+async def on_beautify_finished(project: str, sid: str, status: str):
+    """server.py, when a Beautify run ends: start the minutes that were waiting for it."""
+    if (project, sid) not in after_final:
+        return
+    after_final.discard((project, sid))
+    if status != "done":
+        if hub is not None:
+            hub.emit({"type": "minutes_skipped", "project": project, "sid": sid,
+                      "error": "The final version failed, so the minutes were not written"})
+        return
+    try:
+        await minutes_start(project, sid)
+    except HTTPException as e:
+        if hub is not None:
+            hub.emit({"type": "minutes_skipped", "project": project, "sid": sid,
+                      "error": str(e.detail)})
+
+
 @router.delete("/api/projects/{project}/sessions/{sid}/minutes")
 async def minutes_cancel(project: str, sid: str):
     job = jobs.get((project, sid))

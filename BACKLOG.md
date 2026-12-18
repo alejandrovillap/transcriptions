@@ -1,6 +1,6 @@
 # Backlog
 
-Actualizado: 2026-10-28. Plan de fondo: strawman «Reuniones con memoria» (privado):
+Actualizado: 2026-12-18. Plan de fondo: strawman «Reuniones con memoria» (privado):
 https://claude.ai/artifact/NRbBAqBNPwE5cVe6112mEU
 
 Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
@@ -22,6 +22,7 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 - [x] Anotar, Minuta y Preguntar trabajan en la carpeta del proyecto en el vault si no hay otra configurada.
 
 ### Fase 2 · un índice, dos usos (siguiente)
+- [ ] Antes de construirla: revisar «conocimiento del proyecto» y «Resumen/Hechos» de las versiones nuevas del autor (v1.1–v1.8.1); pueden cubrir buena parte de B y E y conviene adaptarlas, como el banco de voces.
 - [ ] Índice semántico **local** de las notas del vault (minutas y glosario), actualizado al archivar cada minuta. Falta elegir el modelo multilingüe (es/en) que corra en CPU.
 - [ ] **B** · Los avisos NEW / CONFIRMS / UPDATES buscan en ese índice y citan la reunión y la fecha en «Prior view». Desde 46b5352, Anotar usa por defecto la **generación directa** (sin herramientas): ya no lee el vault por su cuenta y solo recibe el glosario y las 2 minutas más recientes de `docs/`. B tiene que meter en su prompt los fragmentos que devuelva el índice (solo el modo agente sigue usando grep en el vault).
 - [ ] **E** · «Pregúntale a todas tus reuniones»: Preguntar responde sobre todo el historial del proyecto, con citas a reunión y minuto.
@@ -41,14 +42,15 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 ### Por validar con una reunión real
 - [~] Llamada real de punta a punta. **Validado 2026-10-26** con la reunión de PMI (86 min, iniciada a mano): grabación, versión anotada, minuta (6 decisiones, 14 acuerdos) y nota en el vault sin avisos. **Falta**: que el vigilante detecte la llamada sola (ver «Zoom no detectado» abajo).
-- [ ] Diarización con varias personas reales. Los umbrales (`MERGE_CENTROID_DIST` 0.45, `MIN_SPEAKER_SEC` 4 s) se calibraron solo con 2 sesiones: una de 3 voces y una de 1.
+- [~] Diarización con varias personas reales. **2026-12-18**: llamada de 1 h con 2 personas separada bien (hablantes por fuente de audio + banco de voces). Falta una reunión de 3 o más. Los umbrales (`MERGE_CENTROID_DIST` 0.45, `MIN_SPEAKER_SEC` 4 s) se calibraron solo con 2 sesiones: una de 3 voces y una de 1.
 - [ ] Glosario durante una grabación en vivo con Parakeet (con audio sintético sí funciona).
 
 ### Bugs y riesgos conocidos
 - [x] **Zoom no detectado** (2026-10-28): Windows (compilación 26300) dejó de actualizar el registro `ConsentStore\microphone` el 12 oct y movió ese historial a una base de datos que solo lee un administrador, así que el vigilante no veía ninguna llamada. Ahora pregunta al motor de audio (WASAPI, con `pycaw`) qué procesos capturan del micrófono; probado en vivo con una llamada de Zoom. El registro queda como respaldo. **Falta** ver al vigilante detectar sola una llamada nueva.
 - [x] **Arranque lento de la grabación** (2026-10-26): en frío tardaba hasta 2–3 min sin avance visible. La comprobación previa ahora corre al arrancar el servidor y queda guardada (0.09 s al pulsar Grabar); los modelos cargan sin consultar Hugging Face si ya están descargados; Silero VAD carga de su copia local; el respaldo de Whisper se carga cuando ya se está escuchando; la interfaz muestra cada paso traducido. En caliente: 24 s del clic a «escuchando». **Falta** medir un arranque en frío (tras reiniciar el equipo).
-- [ ] **Minuta al detender desde la interfaz**: al detener una grabación desde la interfaz solo se ofrece la versión final, no la minuta (el vigilante sí ofrece «final + minuta»). El 26 oct hubo que pedir la minuta a mano.
-- [ ] **Grabar continúa la sesión seleccionada**: si en la interfaz hay una sesión anterior elegida, Grabar la continúa en vez de crear una nueva. El 28 oct, la llamada de Zoom se anexó a una sesión de prueba del 26 oct en el proyecto `test`. Conviene preguntar o dejar más claro cuándo se continúa.
+- [x] **Minuta al detener desde la interfaz** (2026-12-18): el aviso de «Grabación terminada» ofrece «Final + minuta» (botón principal), «Solo versión final» y «Ahora no». La minuta espera en el servidor a que termine la versión final (`minutes/after-final`); si la final falla, avisa y no la escribe.
+- [x] **Grabar continúa la sesión seleccionada** (2026-12-18): con una sesión anterior elegida, Grabar pregunta «Nueva sesión» (por defecto, con Enter), «Continuar esa sesión» o «Cancelar». El vigilante siempre crea una sesión nueva.
+- [x] **Llamada en el proyecto equivocado** (2026-12-18): Mover una sesión a otro proyecto se lleva también sus voces y conserva los nombres. La grabación automática usa el último proyecto elegido en la interfaz.
 - [x] **Respaldo de Whisper lento al empezar** (2026-10-23): una frase espera a Whisper como máximo 20 s (`LANG_FALLBACK_WAIT_SEC`); si aún no cargó, se queda con lo que reconoció Parakeet y se avisa una vez. Sigue pendiente: en CPU, Whisper va unas 2 veces más lento que el tiempo real cuando sí rehace una frase.
 - [x] **Claude hereda el entorno** (2026-10-23): `claude_cli.py` quita las variables de la sesión anfitriona cuando corre anidado (`CLAUDECODE=1`). Se probó lanzando el vigilante desde una sesión de Claude Code: Preguntar respondió normal. Nota: el 401 del 19 oct venía sobre todo de la credencial vencida de la CLI; esto es una defensa, y los scripts de arranque «limpio» ya no hacen falta.
 - [x] **Login de la CLI aparte** (2026-10-23): un 401 ahora se muestra en español con el remedio («ejecuta claude auth login»), en la interfaz y en los avisos del vigilante. La causa no tiene arreglo en código: la sesión de escritorio no renueva la de `claude`.
@@ -75,6 +77,13 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 | Fecha | Commit | Qué |
 |---|---|---|
+| 2026-12-18 | (este) | Grabar pregunta si continuar la sesión elegida; «Final + minuta» al detener desde la interfaz |
+| 2026-12-18 | ae852a4 | Pruebas del banco de voces adaptadas a esta versión (30 pasan) |
+| 2026-12-18 | 70419ee | Banco de voces (quién es quién) del autor, adaptado; captura autónoma de la pantalla compartida; mover sesión con sus voces |
+| 2026-12-16 | 542374b | Llamadas largas: fuga de memoria del detector de voz, recuperación si el grabador cae |
+| 2026-11-03 | c599aa1 | Grabación confiable a media llamada: audio primero, vigilante sin cuelgues, menos hablantes falsos |
+| 2026-10-30 | 0b71f2f | Hablantes por fuente de audio; renombrar sesiones y moverlas entre proyectos |
+| 2026-10-28 | d990dc4 | El vigilante ve Zoom otra vez (WASAPI); arranque de grabación más rápido y visible |
 | 2026-10-23 | 46b5352 | Anotar en una sola generación directa (sin agente), pensamiento acotado a 4000 tokens |
 | 2026-10-23 | b97dc04 | Descargas (transcripción, versión anotada con capturas incrustadas, minuta); errores de límite de Claude legibles |
 | 2026-10-22 | 950c00a | Vigilante: aviso en el monitor del mouse, 2 min para responder, «Grabar esta llamada» y el servidor siempre arriba |

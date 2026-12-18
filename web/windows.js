@@ -277,6 +277,90 @@
     if (tag.textContent !== want) tag.textContent = want;
   }
 
+  // ── 7. Record: a new session unless you choose to continue the selected one ──
+  // app.js continues the session that happens to be selected, which mixed a new call into
+  // an old one. Ask instead; Enter (the primary button) starts a new session.
+  function askContinue(sid) {
+    const title = (st.session && st.session.title) || sidLabel(sid);
+    return new Promise(resolve => {
+      let answered = false;
+      const done = v => { if (!answered) { answered = true; closeModal(); resolve(v); } };
+      openModal(`<div class="modal-head"><h2>${esc(T('Start recording'))}</h2>
+        <p>${esc(T('A previous session is selected:'))} <b>${esc(title)}</b>.</p></div>
+        <div class="modal-foot"><button class="ghost-btn" data-close>${esc(T('Cancel'))}</button>
+        <button class="ghost-btn" id="recCont">${esc(T('Continue that session'))}</button>
+        <button class="primary-btn" id="recNew">${esc(T('New session'))}</button></div>`,
+      root => {
+        $('[data-close]', root).onclick = () => done(null);
+        $('#recCont', root).onclick = () => done('continue');
+        $('#recNew', root).onclick = () => done('new');
+        setTimeout(() => $('#recNew', root)?.focus(), 0);
+        // closed some other way (Esc, click outside): cancel
+        const modal = $('#modal');
+        const obs = new MutationObserver(() => {
+          if (modal.classList.contains('hidden')) { obs.disconnect(); done(null); }
+        });
+        obs.observe(modal, { attributes: true, attributeFilter: ['class'] });
+      });
+    });
+  }
+
+  if (typeof api === 'function') {
+    const origApi = api;
+    // eslint-disable-next-line no-global-assign
+    api = async (method, url, body) => {
+      if (method === 'POST' && url === '/api/record/start' && body && body.continue_sid) {
+        const choice = await askContinue(body.continue_sid);
+        if (!choice) { st.starting = false; renderControl(); return new Promise(() => {}); }  // cancelled: no error toast
+        if (choice === 'new') body = { ...body, continue_sid: '' };
+      }
+      return origApi(method, url, body);
+    };
+  }
+
+  // ── 8. Recording finished: final version, or final version + minutes ───────
+  if (typeof offerBeautify === 'function') {
+    // eslint-disable-next-line no-global-assign
+    offerBeautify = (project, sid) => {
+      if (st.jobs[key(project, sid)] && st.jobs[key(project, sid)].status === 'running') return;
+      openModal(`<div class="modal-head"><h2>${esc(T('Recording finished'))}</h2>
+        <p>${esc(T('Build the final version and the minutes of'))} <b>${esc(sidLabel(sid))}</b>?
+        ${esc(T('Claude writes them; they take a few minutes. You can always start them later.'))}</p></div>
+        <div class="modal-foot"><button class="ghost-btn" data-close>${esc(T('Not now'))}</button>
+        <button class="ghost-btn" id="offerFinal">${esc(T('Final version only'))}</button>
+        <button class="primary-btn" id="offerBoth">${ICON.sparkle}${esc(T('Final + minutes'))}</button></div>`,
+      root => {
+        $('[data-close]', root).onclick = closeModal;
+        const go = async withMinutes => {
+          closeModal();
+          try {
+            const job = await api('POST', sessUrl(project, sid) + '/beautify', { mode: 'final' });
+            st.jobs[key(job.project, job.sid)] = job;
+            renderBeautify(); renderDoc(); renderShots();
+            if (withMinutes) {
+              await api('POST', sessUrl(project, sid) + '/minutes/after-final');
+              toast(T('The minutes will be written when the final version is ready'), 'info', 6000);
+            }
+          } catch (e) { fail(e); }
+        };
+        $('#offerFinal', root).onclick = () => go(false);
+        $('#offerBoth', root).onclick = () => go(true);
+      });
+    };
+  }
+
+  if (typeof handle === 'function') {
+    const origHandle = handle;
+    // eslint-disable-next-line no-global-assign
+    handle = async m => {
+      if (m && m.type === 'minutes_skipped') {
+        toast(`${T('Minutes not written')}: ${m.error || ''}`, 'error', 9000);
+        return;
+      }
+      return origHandle(m);
+    };
+  }
+
   function run() {
     syncShareState();
     addDownloadButton();
