@@ -13,6 +13,7 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 | 2026-10-21 | Embeddings **locales** (CPU) para el índice de reuniones: el texto de clientes no sale del equipo. |
 | 2026-10-21 | Las llamadas a Claude van por la **CLI `claude -p`** (suscripción), no por API key. |
 | 2026-10-21 | Ideas elegidas del strawman: A, B, C, E, F y G. Estacionadas: D, H, I, J y K. |
+| 2026-12-18 | **PRIMO es fase cerrada**: borrón y cuenta nueva. No se generan resumen, hechos ni índice de sus grabaciones; la memoria del proyecto empieza con las llamadas desde hoy. |
 
 ## Roadmap
 
@@ -25,7 +26,6 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 - [x] Revisado el «conocimiento del proyecto» del autor (2026-12-18): hechos por sesión con etiquetas, resumen y una carpeta de conocimiento que el Beautify lee completa (hasta 120 K caracteres, sin búsqueda). No tiene «preguntar a todas las reuniones». Se adopta lo útil sin su reorganización de proyectos en carpetas.
 - [x] **Paso 1 · Resumen y hechos por sesión** (2026-12-18, `insights.py`): pestañas Resumen y Hechos, solos tras la versión final. 1 h de llamada ≈ $0.29 en total.
 - [ ] **Paso 2 · Índice local de los hechos** de todas las sesiones del proyecto (son la unidad natural del índice: cortos, con persona, hora y etiquetas). Elegir el modelo de embeddings multilingüe para CPU.
-- [ ] Generar resumen y hechos de las sesiones anteriores (55 de PRIMO ≈ $15): pedir permiso antes.
 - [ ] Índice semántico **local** de las notas del vault (minutas y glosario), actualizado al archivar cada minuta. Falta elegir el modelo multilingüe (es/en) que corra en CPU.
 - [ ] **B** · Los avisos NEW / CONFIRMS / UPDATES buscan en ese índice y citan la reunión y la fecha en «Prior view». Desde 46b5352, Anotar usa por defecto la **generación directa** (sin herramientas): ya no lee el vault por su cuenta y solo recibe el glosario y las 2 minutas más recientes de `docs/`. B tiene que meter en su prompt los fragmentos que devuelva el índice (solo el modo agente sigue usando grep en el vault).
 - [ ] **E** · «Pregúntale a todas tus reuniones»: Preguntar responde sobre todo el historial del proyecto, con citas a reunión y minuto.
