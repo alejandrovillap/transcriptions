@@ -373,6 +373,14 @@
     };
   }
 
+  // session dates in the interface language ("15 dic · 10:58"), also inside names the
+  // translator leaves alone
+  if (typeof sidLabel === 'function') {
+    const origSidLabel = sidLabel;
+    // eslint-disable-next-line no-global-assign
+    sidLabel = sid => { const s = origSidLabel(sid); return window.I18N ? I18N.tr(s) : s; };
+  }
+
   // "<call name> · <date> · <time>": a named session also shows when it was, to find it fast
   function datedTitles() {
     const el = $('#sessionName');

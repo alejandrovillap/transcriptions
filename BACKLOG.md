@@ -52,6 +52,10 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 - [~] Llamada real de punta a punta. **Validado 2026-10-26** con la reunión de PMI (86 min, iniciada a mano): grabación, versión anotada, minuta (6 decisiones, 14 acuerdos) y nota en el vault sin avisos. **Falta**: que el vigilante detecte la llamada sola (ver «Zoom no detectado» abajo).
 - [~] Diarización con varias personas reales. **2026-12-18**: llamada de 1 h con 2 personas separada bien (hablantes por fuente de audio + banco de voces). Falta una reunión de 3 o más. Los umbrales (`MERGE_CENTROID_DIST` 0.45, `MIN_SPEAKER_SEC` 4 s) se calibraron solo con 2 sesiones: una de 3 voces y una de 1.
 - [ ] Glosario durante una grabación en vivo con Parakeet (con audio sintético sí funciona).
+- [ ] **Nombre automático** de la grabación con el título de la ventana de la reunión (Teams / Zoom / Webex / Meet). Probado solo con títulos de ejemplo.
+- [ ] Botón **Briefing** en los avisos del vigilante (*Llamada detectada*, *Grabando*).
+- [ ] **Versión anotada con memoria (B)**: necesita una segunda llamada con hechos en el mismo proyecto para ver los avisos que citan reuniones anteriores.
+- [ ] **Estado del proyecto automático**: que se actualice solo al terminar los hechos de la siguiente llamada.
 
 ### Bugs y riesgos conocidos
 - [x] **Zoom no detectado** (2026-10-28): Windows (compilación 26300) dejó de actualizar el registro `ConsentStore\microphone` el 12 oct y movió ese historial a una base de datos que solo lee un administrador, así que el vigilante no veía ninguna llamada. Ahora pregunta al motor de audio (WASAPI, con `pycaw`) qué procesos capturan del micrófono; probado en vivo con una llamada de Zoom. El registro queda como respaldo. **Falta** ver al vigilante detectar sola una llamada nueva.
@@ -68,7 +72,7 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 - [x] **Corte forzado del VAD** · no era un bug (2026-10-23): pasados 15 s, el corte suave se dispara en la primera ventana de silencio, así que el corte duro siempre cae en voz y no queda silencio pendiente. Se probó con un caso dirigido.
 
 ### Interfaz
-- [ ] Textos sin traducir: «1 session», «New project…», «Speaking · …», «recording · sent after a … pause», «Transcript saved to …».
+- [x] Textos sin traducir (2026-12-18): «1 session», «New project…» / «New session», «Speaking · …», «recording · sent after a … pause», «Transcript saved to …», las fechas de las sesiones («Dec 15» → «15 dic») y el detalle de la lista («3 lines · speakers»).
 
 ### Decisiones pendientes
 - [ ] **Respaldo del vault**: hoy es un git local sin remoto, y si el disco falla se pierde todo. Opciones: un remoto privado, una copia cifrada o OneDrive (que sube los datos a la nube).
@@ -85,7 +89,8 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 | Fecha | Commit | Qué |
 |---|---|---|
-| 2026-12-18 | (este) | Corregir un nombre o término en todo el proyecto (Hayat → Hyatt); las grabaciones toman el nombre de la reunión y se ven con fecha y hora |
+| 2026-12-18 | (este) | Interfaz: textos y fechas en español en los menús de proyectos y sesiones |
+| 2026-12-18 | fe17925 | Corregir un nombre o término en todo el proyecto (Hayat → Hyatt); las grabaciones toman el nombre de la reunión y se ven con fecha y hora |
 | 2026-12-18 | 72bf08c | Estado del proyecto que se actualiza solo y briefing antes de la llamada (fase 3) |
 | 2026-12-18 | 7387a22 | Memoria del proyecto: índice local, Preguntar a todas las reuniones, versión anotada con reuniones anteriores (fase 2) |
 | 2026-12-18 | 5862b97 | Resumen y hechos de cada sesión (adaptado de *knowledge & facts* del autor) |

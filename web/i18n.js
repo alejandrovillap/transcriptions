@@ -244,6 +244,13 @@ window.I18N = (() => {
     [/^API Error: (?:400|429) \{"type":"error"[\s\S]*$/, () => 'Error de la cuenta de Claude (límite de uso o crédito). Pasa el ratón para ver el detalle.'],
     [/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})( · \d{2}:\d{2})?$/, (m, a, d, t) => `${d} ${MON[a]}${t || ''}`],
     [/^(\d+) min ago$/, (m, n) => `hace ${n} min`],
+    [/^(?:(.+? · \d{2}:\d{2}) · )?(\d{2}:\d{2}:\d{2}–\d{2}:\d{2}:\d{2}) · (\d+) lines?( · speakers)?$/, (m, d, r, n, sp) => `${d ? tr(d) + ' · ' : ''}${r} · ${n} ${n === '1' ? 'línea' : 'líneas'}${sp ? ' · hablantes' : ''}`],
+    [/^Recording now$/, () => 'Grabando ahora'],
+    [/^(\d+) sessions?$/, (m, n) => `${n} ${n === '1' ? 'sesión' : 'sesiones'}`],
+    [/^Speaking · (.+)$/, (m, s) => `Hablando · ${s}`],
+    [/^Speech (.+)$/, (m, s) => `Voz ${s}`],
+    [/^recording · sent after a ([\d.]+) s pause$/, (m, s) => `grabando · se envía tras una pausa de ${s} s`],
+    [/^Transcript saved to:? (.+)$/, (m, f) => `Transcripción guardada en: ${f}`],
     [/^audio: No audio from '(.*)' for (\d+) s: reconnecting the devices$/, (m, d, s) => `Audio: no llega sonido de «${d}» desde hace ${s} s; reconectando los dispositivos…`],
     [/^Audio restored after (\d+) s \(device reconnected\)$/, (m, s) => `Audio recuperado tras ${s} s (dispositivo reconectado)`],
     [/^Live · (.*)$/, (m, d) => `En vivo · ${tr(d)}`],
@@ -272,7 +279,7 @@ window.I18N = (() => {
     [/^Recording finished · (.*)$/, (m, r) => `Grabación terminada · ${r}`],
   ];
   // user content: never translated
-  const SKIP = '.vb-name, .vb-pn, .ins-md, .ps-proj, .corr-list, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
+  const SKIP = '.vb-name, .vb-pn, .ins-md, .ps-proj, .corr-list, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi:not([data-new]):not([data-new-session]) .mi-title, #lastLog, .console, iframe';
 
   function tr(s) {
     const t = s.trim();
