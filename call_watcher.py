@@ -638,7 +638,8 @@ class Watcher:
         self.popups.show(
             f"Llamada detectada en {self.call_label}",
             "¿Grabar y transcribir esta llamada? Avisa a los demás participantes de que se está grabando.",
-            [("Grabar", lambda: self.bg(self.start_recording, False)), ("Ahora no", self.declined)],
+            [("Grabar", lambda: self.bg(self.start_recording, False)), ("Briefing", lambda: self.open_briefing(self.ask_to_record)),
+             ("Ahora no", self.declined)],
             timeout=self.cfg["prompt_timeout_sec"], on_timeout=self.missed, sound=True)
 
     def declined(self):
@@ -694,7 +695,7 @@ class Watcher:
         self.set_state(f"Grabando {self.call_label} → {project}", recording=True)
         self.on_ui(lambda: self.popups.show(
             f"Grabando {self.call_label}", f"Proyecto “{project}”. Se detiene sola cuando termine la llamada.",
-            [("Abrir", self.open_ui), ("Detener", lambda: self.bg(self.stop_recording))],
+            [("Briefing", lambda: self.open_briefing()), ("Abrir", self.open_ui), ("Detener", lambda: self.bg(self.stop_recording))],
             timeout=8 if automatic else 6))
 
     def stop_recording(self):
@@ -805,6 +806,18 @@ class Watcher:
                 return st == "done"
             time.sleep(4)
         return False
+
+    def open_briefing(self, then=None):
+        """The project's status and what its memory has about this meeting (state_api.py), in the
+        app. then: shown again afterwards (the "record?" prompt must not be lost by a click)."""
+        def go():
+            if self.server.ensure():
+                settings = self.server.get("/api/settings")
+                project = self.cfg["project"].strip() or settings.get("last_project") or "llamadas"
+                webbrowser.open(self.server.url.rstrip("/") + "/?briefing=" + urllib.parse.quote(project))
+        self.bg(go)
+        if then:
+            then()
 
     def open_ui(self):
         def go():

@@ -133,3 +133,49 @@ def test_memory_index_entries_and_prior(monkeypatch):
     # a deleted facts file leaves the index
     (S.session_dir(project, "20261221_100000") / "facts.md").unlink()
     assert M.update(project)["entries"] == 1
+
+
+def test_project_state_update_and_briefing(monkeypatch):
+    import numpy as np
+    import memindex as M
+    import project_state as PS
+    project = "Estado"
+    for sid, fact in (("20261220_100000", "Ana enviará el presupuesto"), ("20261221_100000", "Se pospone el piloto")):
+        d = S.session_dir(project, sid)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "facts.md").write_text(f"### [F01] {fact}\n- **Speaker:** Ana (X)\n- **Timestamp:** `10:00:05`\n"
+                                    f"- **Statement:** {fact}.\n- **Tags:** `#type/action-item`\n", encoding="utf-8")
+        (d / "summary.md").write_text(f"## En pocas palabras\n{fact}.\n", encoding="utf-8")
+
+    def fake_embed(texts, kind="passage", batch=16):
+        words = ["presupuesto", "piloto"]
+        v = np.array([[1.0 if w in t.lower() else 0.01 for w in words] + [0.0] * (M.DIM - 2) for t in texts], np.float32)
+        return v / np.linalg.norm(v, axis=1, keepdims=True)
+    prompts = []
+
+    async def fake_ask(prompt, model, on_chars=None, register_proc=None, system=""):
+        prompts.append((prompt, system))
+        n = len(prompts)
+        return (f"# Estado · {project}\n\n## En pocas palabras\nVersión {n}.\n\n## Acuerdos abiertos\n- Ana: presupuesto\n", 0.01)
+    monkeypatch.setattr(M, "embed", fake_embed)
+    monkeypatch.setattr(S, "load_settings", lambda: {})
+    monkeypatch.setattr(I, "_ask", fake_ask)
+    monkeypatch.setattr(I, "_me_note", lambda: "")
+
+    assert PS.load(project)["pending"] == ["20261220_100000", "20261221_100000"]
+    asyncio.run(PS.update(project))                      # no state yet: rebuilt from both meetings
+    assert len(prompts) == 1 and "piloto" in prompts[0][0] and "presupuesto" in prompts[0][0]
+    assert prompts[0][1] == PS.SYSTEM and PS.load(project)["pending"] == []
+    # a new meeting is added on top of the current state
+    d = S.session_dir(project, "20261222_100000")
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "summary.md").write_text("## En pocas palabras\nSe cerró el piloto.\n", encoding="utf-8")
+    assert PS.load(project)["pending"] == ["20261222_100000"]
+    asyncio.run(PS.update(project))
+    assert "Versión 1." in prompts[1][0] and "Se cerró el piloto" in prompts[1][0]
+    assert PS.load(project)["text"].count("Versión 2.") == 1 and PS.load(project)["pending"] == []
+    # briefing: instant, from the state, the last meeting and the memory
+    b = PS.briefing(project, "Revisión del presupuesto")
+    assert b["short"] == "Versión 2." and "presupuesto" in b["open"]
+    assert b["last"]["sid"] == "20261222_100000" and "Se cerró el piloto" in b["last"]["short"]
+    assert b["related"] and "presupuesto" in b["related"][0]["text"]

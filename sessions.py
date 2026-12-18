@@ -46,6 +46,8 @@ DEFAULT_SETTINGS = {
     "voice_learn": True,              # add each session's recognized voices to the banks
     "voice_learn_beautify": False,    # learn from Beautify's speaker names without a confirmation
     "auto_insights": True,            # summary + facts on their own after a final Beautify (insights.py)
+    "auto_state": True,               # the project state takes each new meeting in (project_state.py)
+    "memory_since": "2026-12-18",     # meetings before this date stay out of the memory (closed phase)
     "last_project": "",
 }
 

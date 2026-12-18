@@ -53,6 +53,7 @@
   }
 
   // ── facts: parse the sheet into cards ──
+  window.InsMD = { md: s => md(s), inline: s => inline(s) };   // projectstate.js reuses it
   function parseFacts(text) {
     const body = text.replace(/^---\n[\s\S]*?\n---\n?/, '');
     const facts = [];

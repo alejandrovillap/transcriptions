@@ -192,6 +192,19 @@ Cuestan dos llamadas más a Claude por reunión: en una llamada de 1 hora, unos 
 
 Los archivos quedan en `projects/<proyecto>/sessions/<sesión>/summary.md` y `facts.md`. Los hechos serán la base del índice para preguntar a todas las reuniones del proyecto (fase 2 del backlog). La idea viene de *knowledge & facts* del proyecto original, sin su reorganización de proyectos en carpetas.
 
+## Estado del proyecto y briefing
+
+El botón **Estado del proyecto** (arriba) tiene dos vistas.
+
+- **Estado del proyecto:** un documento vivo con las decisiones vigentes, los acuerdos abiertos (quién, qué, para cuándo), los riesgos, las preguntas abiertas, los próximos pasos y lo que se cerró hace poco. Cada punto dice de qué reunión y de qué fecha viene.
+  - Se actualiza solo cuando quedan listos el resumen y los hechos de una llamada: unos 20 segundos y unos centavos. Se apaga con el ajuste `auto_state`.
+  - Se puede editar a mano o **rehacer con todas las reuniones**.
+  - Vive en `projects/<proyecto>/memory/estado.md`.
+- **Briefing:** lo que conviene tener en mente antes de una llamada. Aparece al instante, sin Claude.
+  - Muestra el estado en corto (acuerdos y preguntas abiertas, riesgos) y la última reunión.
+  - También muestra lo que la memoria del proyecto tiene sobre el título de la ventana de la reunión (Teams, Zoom, Webex o Meet).
+  - Los avisos del vigilante (*Llamada detectada* y *Grabando*) tienen el botón **Briefing**, que abre la app en esa vista. Si lo pulsas antes de decidir, el aviso de grabar vuelve a aparecer.
+
 ## Memoria del proyecto (preguntar a todas tus reuniones)
 
 Los hechos y el resumen de cada llamada entran a un **índice local** del proyecto (`projects/<proyecto>/memory/`). El índice busca por significado, en español o en inglés: una pregunta en español encuentra lo que se dijo en inglés.
@@ -343,6 +356,7 @@ todos los proyectos (`.webui\personal-voices\`). Todo se calcula en tu equipo; n
 | `voicebank.py`, `voiceid.py`, `voices.py`, `voices_api.py`, `web/voices.js` | Banco de voces: nombrar a los hablantes por su voz |
 | `insights.py`, `insights_api.py`, `web/insights.js` | Resumen y hechos de cada sesión |
 | `memindex.py` | Índice local de la memoria del proyecto (Preguntar y versión anotada) |
+| `project_state.py`, `state_api.py`, `web/projectstate.js` | Estado del proyecto y briefing antes de la llamada |
 | `web/` | Interfaz (HTML/CSS/JS sin compilación; `i18n.js` traduce al español) |
 | `setup.bat`, `webui.bat`, `record.bat`, `callwatch.bat` | Instalar y lanzar |
 

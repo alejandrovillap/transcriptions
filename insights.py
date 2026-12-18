@@ -357,19 +357,19 @@ def _merge_fact_parts(parts: list[str]) -> str:
 
 # ── Claude ───────────────────────────────────────────────────────────────────
 
-def _command(model: str) -> list[str]:
+def _command(model: str, system: str = SYSTEM) -> list[str]:
     exe = claude_cli.claude_binary()
     if not exe:
         raise RuntimeError("Claude Code CLI ('claude') not found in PATH")
     return [exe, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--model", model or "sonnet", "--tools", "", "--system-prompt", SYSTEM,
+            "--model", model or "sonnet", "--tools", "", "--system-prompt", system,
             "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]
 
 
-async def _ask(prompt: str, model: str, on_chars=None, register_proc=None) -> tuple[str, float]:
+async def _ask(prompt: str, model: str, on_chars=None, register_proc=None, system: str = SYSTEM) -> tuple[str, float]:
     env = {**os.environ, "MAX_THINKING_TOKENS": "0", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "32000"}
     proc = await asyncio.create_subprocess_exec(
-        *_command(model), cwd=str(S.ROOT), env=env, stdin=asyncio.subprocess.PIPE,
+        *_command(model, system), cwd=str(S.ROOT), env=env, stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, limit=64 * 1024 * 1024)
     if register_proc:
         register_proc(proc)

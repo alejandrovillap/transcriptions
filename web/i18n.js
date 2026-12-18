@@ -100,6 +100,18 @@ window.I18N = (() => {
     'Summary and facts': 'Resumen y hechos', 'Write them on their own after the final version': 'Generarlos solos después de la versión final',
     'Two more Claude calls per meeting. You can always generate them from their tabs.': 'Son dos llamadas más a Claude por reunión. Siempre puedes generarlos desde sus pestañas.',
     'Listo': 'Listo', 'Ready': 'Listo',
+    'Project status': 'Estado del proyecto', 'Briefing': 'Briefing', 'Status of the project and briefing for the next call': 'Estado del proyecto y briefing para la próxima llamada',
+    'Edit the project status': 'Editar el estado del proyecto', 'Markdown. The next meeting is added on top of your version.': 'Markdown. La próxima reunión se agrega sobre tu versión.',
+    'Updated': 'Actualizado', 'meeting': 'reunión', 'meetings': 'reuniones', 'meeting not added yet': 'reunión sin agregar', 'meetings not added yet': 'reuniones sin agregar',
+    'Add the new meetings': 'Agregar las reuniones nuevas', 'Rebuild from all meetings': 'Rehacer con todas las reuniones', 'Write the status': 'Escribir el estado',
+    'Writing': 'Escribiendo', 'No project status yet': 'Aún no hay estado del proyecto',
+    'It is written after each meeting from its summary and facts: decisions in force, open commitments, risks, open questions and next steps.': 'Se escribe después de cada reunión a partir de su resumen y sus hechos: decisiones vigentes, acuerdos abiertos, riesgos, preguntas abiertas y próximos pasos.',
+    'Meeting window': 'Ventana de la reunión', 'No meeting window on screen': 'No hay ventana de reunión en pantalla', 'Status of': 'Estado del',
+    'In short': 'En pocas palabras', 'Open commitments': 'Acuerdos abiertos', 'Open questions': 'Preguntas abiertas', 'Risks and blockers': 'Riesgos y bloqueos',
+    'Last meeting': 'Última reunión', 'What the project memory has about this meeting': 'Lo que la memoria del proyecto tiene sobre esta reunión',
+    'Nothing to brief yet': 'Aún no hay nada para el briefing', 'The briefing comes from the project status and its memory, which fill up with each recorded meeting.': 'El briefing sale del estado del proyecto y de su memoria, que se llenan con cada reunión grabada.',
+    'Project status updated': 'Estado del proyecto actualizado', 'The project status failed': 'Falló el estado del proyecto',
+    'Rehaciendo el estado': 'Rehaciendo el estado', 'Actualizando el estado': 'Actualizando el estado',
     'Hidden lines, screenshots and frames are left out. You can always start it later with': 'Las líneas, capturas y escenas ocultas no se incluyen. Puedes generarla después con',
     'Build the final beautified version of': 'Generar ahora la versión final anotada de', 'now?': '?',
     'Finished': 'Terminado', 'Failed': 'Falló', 'Cancelled': 'Cancelado', 'Reading the transcript': 'Leyendo la transcripción',
@@ -253,7 +265,7 @@ window.I18N = (() => {
     [/^Recording finished · (.*)$/, (m, r) => `Grabación terminada · ${r}`],
   ];
   // user content: never translated
-  const SKIP = '.vb-name, .vb-pn, .ins-md, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
+  const SKIP = '.vb-name, .vb-pn, .ins-md, .ps-proj, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
 
   function tr(s) {
     const t = s.trim();

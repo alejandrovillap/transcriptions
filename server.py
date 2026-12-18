@@ -35,6 +35,7 @@ import beautify
 import minutes_api   # Windows build: formal minutes (minutes.py)
 import insights_api  # Windows build: facts and summary of a session (insights.py)
 import memindex      # Windows build: local index of the project's meetings (phase 2)
+import state_api     # Windows build: live project state and pre-call briefing (phase 3)
 import audio_api     # Windows build: audio device list (audio_sources.py)
 import downloads_api # Windows build: transcript / annotated / minutes downloads
 import beautify_direct # Windows build: Beautify in one generation (no agent)
@@ -832,6 +833,7 @@ async def lifespan(app: FastAPI):
             recorder.proc.kill()
     minutes_api.stop_all()
     insights_api.stop_all()
+    state_api.stop_all()
     for p in list(jobs.procs.values()) + list(chat.procs.values()):
         if p.returncode is None:
             p.terminate()
@@ -847,6 +849,8 @@ app.include_router(session_admin_api.router)
 app.include_router(voices_api.router)
 app.include_router(insights_api.router)
 insights_api.hub = hub
+app.include_router(state_api.router)
+state_api.hub = hub
 voices_api.hub = hub
 
 

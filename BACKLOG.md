@@ -30,9 +30,14 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 - [x] **B** (2026-12-18) · La generación directa recibe hasta 30 hechos de reuniones **anteriores** relacionados con la transcripción (se buscan con 12 fragmentos de ella), y los avisos citan reunión y fecha. Antes: los avisos NEW / CONFIRMS / UPDATES buscan en ese índice y citan la reunión y la fecha en «Prior view». Desde 46b5352, Anotar usa por defecto la **generación directa** (sin herramientas): ya no lee el vault por su cuenta y solo recibe el glosario y las 2 minutas más recientes de `docs/`. B tiene que meter en su prompt los fragmentos que devuelva el índice (solo el modo agente sigue usando grep en el vault).
 - [x] **E** (2026-12-18) · «Pregúntale a todas tus reuniones»: cada pregunta de Preguntar lleva los 12 registros más parecidos de todo el proyecto, y la respuesta cita la reunión, la fecha y el minuto. Probado: 28 s, sin herramientas.
 
-### Fase 3 · que trabaje por ti
-- [ ] **G** · `Estado.md` por proyecto que se reescribe tras cada minuta: decisiones vigentes, acuerdos abiertos, riesgos y próximos pasos.
-- [ ] **C** · Briefing antes de la llamada: cuando el vigilante detecta una llamada, muestra en segundos el estado vivo (G) y lo más relacionado del índice.
+### Fase 3 · que trabaje por ti (hecha)
+- [x] **G** (2026-12-18, `project_state.py`) · `memory/estado.md` por proyecto, con decisiones vigentes, acuerdos abiertos, riesgos, preguntas abiertas, próximos pasos y lo cerrado recientemente.
+  - Se actualiza solo cuando quedan listos el resumen y los hechos de una llamada (ajuste `auto_state`), sobre la versión anterior: unos 20 s y $0.04.
+  - Se puede editar a mano o rehacer con todas las reuniones.
+  - Sale de los resúmenes y hechos, no de la minuta, para que funcione aunque no se haga minuta.
+- [x] **C** (2026-12-18) · Briefing antes de la llamada, al instante y sin Claude.
+  - Los avisos del vigilante («Llamada detectada», «Grabando») tienen el botón **Briefing**.
+  - Muestra el estado (G) en corto, la última reunión y lo que la memoria del proyecto tiene sobre el título de la ventana de la reunión.
 
 ### Estacionado
 - **D** · Tablero de acuerdos que se actualiza solo.
@@ -80,7 +85,8 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 | Fecha | Commit | Qué |
 |---|---|---|
-| 2026-12-18 | (este) | Memoria del proyecto: índice local, Preguntar a todas las reuniones, versión anotada con reuniones anteriores (fase 2) |
+| 2026-12-18 | (este) | Estado del proyecto que se actualiza solo y briefing antes de la llamada (fase 3) |
+| 2026-12-18 | 7387a22 | Memoria del proyecto: índice local, Preguntar a todas las reuniones, versión anotada con reuniones anteriores (fase 2) |
 | 2026-12-18 | 5862b97 | Resumen y hechos de cada sesión (adaptado de *knowledge & facts* del autor) |
 | 2026-12-18 | 87333b0 | Grabar pregunta si continuar la sesión elegida; «Final + minuta» al detener desde la interfaz |
 | 2026-12-18 | ae852a4 | Pruebas del banco de voces adaptadas a esta versión (30 pasan) |

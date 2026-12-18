@@ -164,6 +164,9 @@ async def _auto(project: str, sid: str):
             await asyncio.sleep(2)
         if jobs[(project, sid, kind)]["status"] == "cancelled":
             return
+    if all(jobs.get((project, sid, k), {}).get("status") == "done" for k in ("summary", "facts")):
+        import state_api                     # the project state takes this meeting in
+        await state_api.after_insights(project)
 
 
 async def on_beautify_finished(project: str, sid: str, status: str, mode: str):
