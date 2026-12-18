@@ -353,6 +353,18 @@
     const origHandle = handle;
     // eslint-disable-next-line no-global-assign
     handle = async m => {
+      if (m && m.type === 'session_title') {      // named after the meeting window, or renamed
+        if (m.project === st.project) {
+          const s = (st.sessions || []).find(x => x.sid === m.sid);
+          if (s) s.title = m.title;
+          if (st.sid === m.sid && st.session) {
+            st.session.title = m.title;
+            const el = $('#sessionName');
+            if (el && !st.session.live) el.textContent = m.title || sidLabel(m.sid);
+          }
+        }
+        return;
+      }
       if (m && m.type === 'minutes_skipped') {
         toast(`${T('Minutes not written')}: ${m.error || ''}`, 'error', 9000);
         return;
@@ -361,7 +373,29 @@
     };
   }
 
+  // "<call name> · <date> · <time>": a named session also shows when it was, to find it fast
+  function datedTitles() {
+    const el = $('#sessionName');
+    const title = st.session && st.session.title;
+    if (el && title && st.sid) {
+      const when = sidLabel(st.sid);
+      if (el.textContent.includes(title) && !el.textContent.includes(when)) el.insertAdjacentText('beforeend', ` · ${when}`);
+      el.title = el.textContent;
+    }
+    document.querySelectorAll('#sessionMenu .mi[data-sid]').forEach(b => {
+      const s = (st.sessions || []).find(x => x.sid === b.dataset.sid);
+      const head = b.querySelector('.mi-title');
+      if (!s || !s.title || !head || !head.firstChild || head.firstChild.nodeType !== 3) return;
+      const when = sidLabel(s.sid);
+      if (head.firstChild.nodeValue.includes(when)) return;
+      head.firstChild.nodeValue = `${s.title} · ${when} `;
+      const sub = b.querySelector('.mi-sub');
+      if (sub && sub.textContent.startsWith(when + ' · ')) sub.textContent = sub.textContent.slice(when.length + 3);
+    });
+  }
+
   function run() {
+    datedTitles();
     syncShareState();
     addDownloadButton();
     syncDownloadButton();

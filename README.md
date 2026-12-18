@@ -192,6 +192,26 @@ Cuestan dos llamadas más a Claude por reunión: en una llamada de 1 hora, unos 
 
 Los archivos quedan en `projects/<proyecto>/sessions/<sesión>/summary.md` y `facts.md`. Los hechos serán la base del índice para preguntar a todas las reuniones del proyecto (fase 2 del backlog). La idea viene de *knowledge & facts* del proyecto original, sin su reorganización de proyectos en carpetas.
 
+## Nombre de las grabaciones
+
+Cada grabación nueva toma el **nombre de la reunión**: el título de la ventana de Teams, Zoom, Webex o Meet (por ejemplo, *Seguimiento Hyatt*). Si la ventana no tiene título útil, queda solo con la fecha. Lo puedes cambiar con **Renombrar**, y un nombre que tú pusiste nunca se reemplaza.
+
+Arriba y en la lista de sesiones se ve siempre el nombre seguido de la fecha y la hora: *Seguimiento Hyatt · 18 dic · 12:01*.
+
+## Corregir un nombre o término
+
+Si el reconocimiento escuchó mal un nombre (por ejemplo «Hayat» en vez de «Hyatt»), usa el botón **Corregir** (arriba). Escribe lo que dice y lo que debe decir, y elige todo el proyecto o solo la sesión abierta.
+
+- **Buscar** muestra cuántas veces aparece y en qué archivos, sin cambiar nada.
+- **Reemplazar** lo cambia en todo lo ya escrito:
+  - transcripciones, versiones anotadas y minutas;
+  - resumen, hechos y chat;
+  - estado del proyecto y vault;
+  - las palabras guardadas para continuar la grabación.
+- Reemplaza solo palabras completas y respeta las mayúsculas (*Hayat → Hyatt*, *HAYAT → HYATT*). Deja fuera las sesiones que estén en uso.
+- Con **Recordarlo para las próximas llamadas**, la corrección se guarda en **Notas** (`"Hayat" → "Hyatt"`). Así la usan las próximas transcripciones, la versión anotada y Preguntar.
+- La memoria del proyecto se actualiza sola.
+
 ## Estado del proyecto y briefing
 
 El botón **Estado del proyecto** (arriba) tiene dos vistas.
@@ -357,6 +377,7 @@ todos los proyectos (`.webui\personal-voices\`). Todo se calcula en tu equipo; n
 | `insights.py`, `insights_api.py`, `web/insights.js` | Resumen y hechos de cada sesión |
 | `memindex.py` | Índice local de la memoria del proyecto (Preguntar y versión anotada) |
 | `project_state.py`, `state_api.py`, `web/projectstate.js` | Estado del proyecto y briefing antes de la llamada |
+| `corrections_api.py`, `web/corrections.js` | Corregir un nombre o término en todo lo ya escrito del proyecto |
 | `web/` | Interfaz (HTML/CSS/JS sin compilación; `i18n.js` traduce al español) |
 | `setup.bat`, `webui.bat`, `record.bat`, `callwatch.bat` | Instalar y lanzar |
 

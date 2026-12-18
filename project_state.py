@@ -229,7 +229,10 @@ def meeting_window_title() -> str:
         return ""
     title = (w or {}).get("title", "")
     title = re.split(r"\s+[|\-–]\s+(?:Microsoft Teams|Zoom|Webex|Google Meet)\b", title)[0]
-    title = re.sub(r"^(?:Meeting|Reunión|Zoom Meeting|Zoom)\s*[:|-]?\s*", "", title.strip(), flags=re.I)
+    title = re.sub(r"\s+[-–]\s+(?:Google Chrome|Microsoft\u200b? Edge|Mozilla Firefox|Brave|Opera)$", "", title.strip())
+    title = re.sub(r"^(?:Meet|Meeting|Reunión|Zoom Meeting|Zoom)\s*[:|\-–]?\s*", "", title, flags=re.I)
+    if re.fullmatch(r"[a-z]{3}-[a-z]{4}-[a-z]{3}", title):     # a bare Google Meet code
+        return ""
     return "" if re.fullmatch(r"(?i)(zoom( meeting)?|meeting|reunión|microsoft teams)?", title) else title
 
 

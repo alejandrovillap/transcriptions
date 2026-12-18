@@ -99,3 +99,7 @@
 /* Session actions (rename / move), next to the session crumb */
 .win-sess-act { width: 28px; height: 28px; font-size: 18px; line-height: 1; margin-left: 2px; flex: none; }
 .win-sess-act[hidden] { display: none; }
+
+/* session name + date and time: room for both */
+#sessionName { max-width: 420px; }
+#projectName { max-width: 160px; }

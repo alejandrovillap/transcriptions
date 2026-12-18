@@ -85,7 +85,8 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 | Fecha | Commit | Qué |
 |---|---|---|
-| 2026-12-18 | (este) | Estado del proyecto que se actualiza solo y briefing antes de la llamada (fase 3) |
+| 2026-12-18 | (este) | Corregir un nombre o término en todo el proyecto (Hayat → Hyatt); las grabaciones toman el nombre de la reunión y se ven con fecha y hora |
+| 2026-12-18 | 72bf08c | Estado del proyecto que se actualiza solo y briefing antes de la llamada (fase 3) |
 | 2026-12-18 | 7387a22 | Memoria del proyecto: índice local, Preguntar a todas las reuniones, versión anotada con reuniones anteriores (fase 2) |
 | 2026-12-18 | 5862b97 | Resumen y hechos de cada sesión (adaptado de *knowledge & facts* del autor) |
 | 2026-12-18 | 87333b0 | Grabar pregunta si continuar la sesión elegida; «Final + minuta» al detener desde la interfaz |

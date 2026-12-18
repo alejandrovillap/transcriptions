@@ -179,3 +179,50 @@ def test_project_state_update_and_briefing(monkeypatch):
     assert b["short"] == "Versión 2." and "presupuesto" in b["open"]
     assert b["last"]["sid"] == "20261222_100000" and "Se cerró el piloto" in b["last"]["short"]
     assert b["related"] and "presupuesto" in b["related"][0]["text"]
+
+
+def test_correct_term_everywhere(monkeypatch):
+    import pickle
+    import corrections_api as C
+    project, sid = "Corr", "20261220_100000"
+    monkeypatch.setattr(S, "load_settings", lambda: {})
+    d = S.session_dir(project, sid)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "summary.md").write_text("The Hayat chatbot; HAYAT; hayat; Hayatten stays.\n", encoding="utf-8")
+    tdir = S.project_dir(project) / "transcripts"
+    tdir.mkdir(parents=True, exist_ok=True)
+    (tdir / f"transcript_{sid}.txt").write_text("[10:00:00] [Ana] with Hayat.\n", encoding="utf-8")
+    pk = S.project_dir(project) / f"session_{sid}.pkl"
+    pk.write_bytes(pickle.dumps({"words": ["with", "Hayat."]}))
+    r = C.correct(project, "Hayat", "Hyatt")
+    assert r["total"] == 4 and not r["applied"] and "Hayat" in (d / "summary.md").read_text(encoding="utf-8")
+    r = C.correct(project, "Hayat", "Hyatt", apply=True)
+    assert (d / "summary.md").read_text(encoding="utf-8") == "The Hyatt chatbot; HYATT; hyatt; Hayatten stays.\n"
+    assert "with Hyatt." in (tdir / f"transcript_{sid}.txt").read_text(encoding="utf-8")
+    assert pickle.loads(pk.read_bytes()) == {"words": ["with", "Hyatt."]}
+    # a different length is never forced into the pickle
+    r = C.correct(project, "Hyatt", "Hyatt Hotels", apply=True)
+    assert r["not_changed"] == [pk.name] and pickle.loads(pk.read_bytes()) == {"words": ["with", "Hyatt."]}
+    # a session in use is left alone
+    monkeypatch.setattr(C, "busy", lambda p, s: "recording")
+    r = C.correct(project, "chatbot", "bot", apply=True)
+    assert r["skipped"] == [{"sid": sid, "reason": "recording"}] and "chatbot" in (d / "summary.md").read_text(encoding="utf-8")
+
+
+def test_new_recording_named_after_meeting_window(monkeypatch):
+    import project_state as PS
+    import session_admin_api as SA
+    project, sid = "Titulo", "20261220_100000"
+    d = S.session_dir(project, sid)
+    d.mkdir(parents=True, exist_ok=True)
+    titles = iter(["", "Seguimiento Hyatt"])             # the window shows up on the second look
+    monkeypatch.setattr(PS, "meeting_window_title", lambda: next(titles))
+    sent = []
+    monkeypatch.setattr(SA, "hub", type("H", (), {"emit": lambda self, m: sent.append(m)})())
+    asyncio.run(SA.auto_title(project, sid, waits=(0, 0, 0)))
+    assert S._read_json(d / "meta.json", {})["title"] == "Seguimiento Hyatt"
+    assert sent == [{"type": "session_title", "project": project, "sid": sid, "title": "Seguimiento Hyatt"}]
+    # a name the user gave is never replaced
+    monkeypatch.setattr(PS, "meeting_window_title", lambda: "Otra")
+    asyncio.run(SA.auto_title(project, sid, waits=(0,)))
+    assert S._read_json(d / "meta.json", {})["title"] == "Seguimiento Hyatt"

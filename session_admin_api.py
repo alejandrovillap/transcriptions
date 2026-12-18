@@ -27,6 +27,7 @@ from fastapi import APIRouter, Body, HTTPException
 import sessions as S
 
 router = APIRouter()
+hub = None
 busy = lambda project, sid: ""   # noqa: E731 — server.py: reason the session can't be moved, '' if free
 after_move = None                # server.py: voices_api.on_session_moved (its voices follow it)
 
@@ -49,6 +50,25 @@ def set_title(project: str, sid: str, title: str) -> str:
     meta["title"] = title
     S._write_json(d / "meta.json", meta)
     return title
+
+
+async def auto_title(project: str, sid: str, waits=(5, 30, 120)):
+    """A new recording takes the meeting window's title (Teams / Zoom / Webex / Meet), unless it
+    already has a name; the window may show up late, so look a few times."""
+    import project_state
+    for wait in waits:
+        await asyncio.sleep(wait)
+        if S._read_json(S.session_dir(project, sid) / "meta.json", {}).get("title"):
+            return
+        title = await asyncio.to_thread(project_state.meeting_window_title)
+        if title:
+            try:
+                title = await asyncio.to_thread(set_title, project, sid, title)
+            except ValueError:
+                continue
+            if hub is not None:
+                hub.emit({"type": "session_title", "project": project, "sid": sid, "title": title})
+            return
 
 
 # ── move ────────────────────────────────────────────────────────────────────
@@ -181,6 +201,8 @@ async def rename(project: str, sid: str, data: dict = Body(...)):
         title = await asyncio.to_thread(set_title, project, sid, str(data.get("title", "")))
     except ValueError as e:
         _err(e)
+    if hub is not None:
+        hub.emit({"type": "session_title", "project": project, "sid": sid, "title": title})
     return {"project": project, "sid": sid, "title": title}
 
 

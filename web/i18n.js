@@ -100,6 +100,13 @@ window.I18N = (() => {
     'Summary and facts': 'Resumen y hechos', 'Write them on their own after the final version': 'Generarlos solos después de la versión final',
     'Two more Claude calls per meeting. You can always generate them from their tabs.': 'Son dos llamadas más a Claude por reunión. Siempre puedes generarlos desde sus pestañas.',
     'Listo': 'Listo', 'Ready': 'Listo',
+    'Correct': 'Corregir', 'Fix a misheard name or term in everything already written in this project': 'Corrige un nombre o término mal escuchado en todo lo ya escrito del proyecto',
+    'Correct a name or term': 'Corregir un nombre o término',
+    'Replaces it in the transcripts, annotated versions, minutes, summary, facts, chat and project status. Whole words only; capitals are kept.': 'Lo reemplaza en transcripciones, versiones anotadas, minutas, resumen, hechos, chat y estado del proyecto. Solo palabras completas; respeta las mayúsculas.',
+    'It says': 'Dice', 'It should say': 'Debe decir', 'Where': 'Dónde', 'The whole project': 'Todo el proyecto', 'Only this session': 'Solo esta sesión',
+    'Remember it for the next calls (Notes)': 'Recordarlo para las próximas llamadas (Notas)', 'Find': 'Buscar', 'Replace': 'Reemplazar',
+    'Not found': 'No aparece', 'Replaced': 'Reemplazado', 'Found': 'Encontrado', 'file': 'archivo', 'files': 'archivos',
+    'saved in Notes': 'guardado en Notas', 'Not changed (different length; it can come back if you continue that recording)': 'Sin cambiar (otro largo; puede volver si continúas esa grabación)', 'Skipped (in use)': 'Omitido (en uso)',
     'Project status': 'Estado del proyecto', 'Briefing': 'Briefing', 'Status of the project and briefing for the next call': 'Estado del proyecto y briefing para la próxima llamada',
     'Edit the project status': 'Editar el estado del proyecto', 'Markdown. The next meeting is added on top of your version.': 'Markdown. La próxima reunión se agrega sobre tu versión.',
     'Updated': 'Actualizado', 'meeting': 'reunión', 'meetings': 'reuniones', 'meeting not added yet': 'reunión sin agregar', 'meetings not added yet': 'reuniones sin agregar',
@@ -265,7 +272,7 @@ window.I18N = (() => {
     [/^Recording finished · (.*)$/, (m, r) => `Grabación terminada · ${r}`],
   ];
   // user content: never translated
-  const SKIP = '.vb-name, .vb-pn, .ins-md, .ps-proj, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
+  const SKIP = '.vb-name, .vb-pn, .ins-md, .ps-proj, .corr-list, #transcript .body, .msg .md, .msg.user, .sel-quote, textarea, pre, code, .ocr, .ocr-text, .lb-ocr, .chunk-text, .mi-title, #lastLog, .console, iframe';
 
   function tr(s) {
     const t = s.trim();

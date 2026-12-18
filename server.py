@@ -36,6 +36,7 @@ import minutes_api   # Windows build: formal minutes (minutes.py)
 import insights_api  # Windows build: facts and summary of a session (insights.py)
 import memindex      # Windows build: local index of the project's meetings (phase 2)
 import state_api     # Windows build: live project state and pre-call briefing (phase 3)
+import corrections_api  # Windows build: correct a name or term everywhere it was written
 import audio_api     # Windows build: audio device list (audio_sources.py)
 import downloads_api # Windows build: transcript / annotated / minutes downloads
 import beautify_direct # Windows build: Beautify in one generation (no agent)
@@ -400,7 +401,10 @@ class Recorder:
                 self.listening_at = ev.get("ts", time.time())
             self.set_state(st, ev.get("detail", ""))
         elif t == "session":
+            new_session = self.sid != ev["timestamp"]     # not "Continue this session"
             self.sid = ev["timestamp"]
+            if new_session:   # Windows build: name it after the meeting window
+                asyncio.get_running_loop().create_task(session_admin_api.auto_title(self.project, self.sid))
             try:
                 self.session_start = datetime.fromisoformat(ev["start_time"])
             except (KeyError, ValueError):
@@ -846,10 +850,12 @@ app.include_router(minutes_api.router)
 app.include_router(audio_api.router)
 app.include_router(downloads_api.router)
 app.include_router(session_admin_api.router)
+session_admin_api.hub = hub
 app.include_router(voices_api.router)
 app.include_router(insights_api.router)
 insights_api.hub = hub
 app.include_router(state_api.router)
+app.include_router(corrections_api.router)
 state_api.hub = hub
 voices_api.hub = hub
 
@@ -869,6 +875,7 @@ def _session_busy(project: str, sid: str) -> str:
 session_admin_api.busy = lambda p, s: _session_busy(p, s) or (
     "The summary or the facts are being written for this session" if insights_api.running(p, s) else "")
 session_admin_api.after_move = voices_api.on_session_moved
+corrections_api.busy = session_admin_api.busy
 voices_api.busy = _session_busy
 insights_api.busy = lambda p, s: ("The session is being recorded; stop it first"
                                   if recorder.active and recorder.project == p and recorder.sid == s
