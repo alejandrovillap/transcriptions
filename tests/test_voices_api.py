@@ -50,10 +50,12 @@ def test_session_speakers_flow(meeting):
                     json={"op": "me", "cluster": "2", "name": "Boris"})
     d = r.json()
     assert {p["name"]: p["bank"] for p in d["people"]} == {"Anna": "project", "Boris": "personal"}
-    # The transcript view shows names
-    s = client.get("/api/projects/meeting/sessions/20261201_100000").json()
-    assert {e["speaker"] for e in s["entries"] if e["kind"] == "speech"} == {"Anna", "Boris"}
-    assert s["voices"]["1"]["name"] == "Anna"
+    # This build keeps [Speaker N] in the transcript: the names come with the speakers
+    # (web/voices.js shows them) and go into the downloaded transcript
+    assert {c: n["name"] for c, n in d["names"].items()} == {"1": "Anna", "2": "Boris"}
+    r = client.get("/api/projects/meeting/sessions/20261201_100000/download/transcript")
+    assert r.status_code == 200, r.text
+    assert "[Anna]" in r.text and "[Speaker 1]" not in r.text
     # The second meeting is identified from the banks
     d = client.post("/api/projects/meeting/sessions/20261202_100000/speakers/identify", json={}).json()
     names = {c: n["name"] for c, n in d["names"].items()}
@@ -63,37 +65,36 @@ def test_session_speakers_flow(meeting):
 
 
 def test_bank_pages_export_import(meeting):
-    v = client.get("/api/voices").json()
+    v = client.get("/api/voices?project=meeting").json()
     assert [p["name"] for p in v["project"]["people"]] == ["Anna"]
     assert [p["name"] for p in v["personal"]["people"]] == ["Boris"] and v["personal"]["people"][0]["me"]
     anna = v["project"]["people"][0]["id"]
-    r = client.post("/api/voices/people", json={"op": "rename", "person": anna, "name": "Anna Petrova"})
+    r = client.post("/api/voices/people?project=meeting", json={"op": "rename", "person": anna, "name": "Anna Petrova"})
     assert r.status_code == 200 and r.json()["project"]["people"][0]["aliases"] == ["Anna"]
-    blob = client.get("/api/voices/export?bank=project").content
+    blob = client.get("/api/voices/export?project=meeting&bank=project").content
     assert blob[:2] == b"PK"
     # Into a second project folder: a new bank, merge plan, apply
-    S.add_folder("Other", str(DATA / "other"))
-    fid = [f for f in S.load_folders() if f["name"] == "Other"][0]["id"]
-    plan = client.put(f"/api/voices/import?folder={fid}", content=blob).json()
+    S.project_dir("Other").mkdir(parents=True, exist_ok=True)
+    plan = client.put("/api/voices/import?project=Other", content=blob).json()
     assert plan["people"][0]["action"] == "add"
     res = client.post("/api/voices/import/apply", json={"token": plan["token"]}).json()
     assert res["added"] == 1 and res["samples"] > 0
-    assert client.get(f"/api/voices?folder={fid}").json()["project"]["people"][0]["name"] == "Anna Petrova"
+    assert client.get("/api/voices?project=Other").json()["project"]["people"][0]["name"] == "Anna Petrova"
     # Move Anna to the personal bank
-    r = client.post("/api/voices/people", json={"op": "move", "person": anna})
+    r = client.post("/api/voices/people?project=meeting", json={"op": "move", "person": anna})
     assert r.status_code == 200, r.text
     assert {p["name"] for p in r.json()["personal"]["people"]} == {"Anna Petrova", "Boris"}
-    assert client.delete("/api/voices/samples").status_code == 400
-    r = client.get("/api/voices/eval?save=0")
+    assert client.delete("/api/voices/samples?project=meeting").status_code == 400
+    r = client.get("/api/voices/eval?project=meeting&save=0")
     assert r.status_code == 200 and "trials" in r.json()
 
 
 def test_rebuild_job(meeting):
     import time
-    r = client.post("/api/voices/rebuild", json={"mode": "identify"})
+    r = client.post("/api/voices/rebuild?project=meeting", json={"mode": "identify"})
     assert r.status_code == 200 and r.json()["total"] == 2
     for _ in range(100):
-        job = client.get("/api/voices").json()["job"]
+        job = client.get("/api/voices?project=meeting").json()["job"]
         if job and job["status"] == "done":
             break
         time.sleep(0.05)
