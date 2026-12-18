@@ -109,7 +109,7 @@ window.I18N = (() => {
     'Editing document…': 'Editando el documento…', 'Editing document': 'Editando el documento', 'Reading…': 'Leyendo…',
     'Planning': 'Planificando', 'Searching project knowledge…': 'Buscando en el conocimiento del proyecto…',
     // chat / notes
-    'Ask about this session': 'Pregunta sobre esta sesión', 'Ask about the transcript…': 'Pregunta sobre la transcripción…',
+    'Ask about this session': 'Pregunta sobre esta sesión', 'Ask about the transcript…': 'Pregunta sobre esta llamada o todo el proyecto…',
     'Send (Enter)': 'Enviar (Enter)', 'New chat': 'Nueva conversación', 'Start a new conversation': 'Empezar una conversación nueva',
     'Recording keeps running while you chat.': 'La grabación sigue mientras conversas.',
     'Chat needs the Claude Code CLI (claude) installed': 'El chat necesita Claude Code (claude) instalado',

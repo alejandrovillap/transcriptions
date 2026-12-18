@@ -192,6 +192,23 @@ Cuestan dos llamadas más a Claude por reunión: en una llamada de 1 hora, unos 
 
 Los archivos quedan en `projects/<proyecto>/sessions/<sesión>/summary.md` y `facts.md`. Los hechos serán la base del índice para preguntar a todas las reuniones del proyecto (fase 2 del backlog). La idea viene de *knowledge & facts* del proyecto original, sin su reorganización de proyectos en carpetas.
 
+## Memoria del proyecto (preguntar a todas tus reuniones)
+
+Los hechos y el resumen de cada llamada entran a un **índice local** del proyecto (`projects/<proyecto>/memory/`). El índice busca por significado, en español o en inglés: una pregunta en español encuentra lo que se dijo en inglés.
+
+- **Preguntar** responde también sobre **todo el proyecto**. Por ejemplo, «¿qué acordamos sobre el presupuesto en todas las reuniones?» trae lo que se dijo en cada llamada, citando la reunión, la fecha y el minuto.
+- **La versión anotada** recibe lo que dijeron las **llamadas anteriores** sobre los mismos temas. Así, los avisos 🆕 NUEVO / ✅ CONFIRMA / 🔄 ACTUALIZA dicen de qué reunión y de qué fecha viene lo que ya se sabía.
+
+El modelo es *intfloat/multilingual-e5-small*. Corre en tu equipo con la CPU, se descarga una sola vez (~470 MB) y el texto no sale de tu computadora. El índice se actualiza solo cuando se generan los hechos, o al buscar si algo cambió: una sesión movida, borrada o editada.
+
+Solo entran las llamadas desde el **18 dic 2026** (ajuste `memory_since`): las grabaciones anteriores son una fase cerrada.
+
+Para probarlo desde la terminal:
+
+```powershell
+.venv\Scripts\python.exe memindex.py <proyecto> "¿qué se dijo sobre …?"
+```
+
 ## Vault de reuniones (memoria)
 
 Una carpeta **privada** donde la app va guardando lo que se habló, para que cada reunión nueva se lea
@@ -325,6 +342,7 @@ todos los proyectos (`.webui\personal-voices\`). Todo se calcula en tu equipo; n
 | `speaker_id.py`, `rediarize.py` | Diarización y re-diarización |
 | `voicebank.py`, `voiceid.py`, `voices.py`, `voices_api.py`, `web/voices.js` | Banco de voces: nombrar a los hablantes por su voz |
 | `insights.py`, `insights_api.py`, `web/insights.js` | Resumen y hechos de cada sesión |
+| `memindex.py` | Índice local de la memoria del proyecto (Preguntar y versión anotada) |
 | `web/` | Interfaz (HTML/CSS/JS sin compilación; `i18n.js` traduce al español) |
 | `setup.bat`, `webui.bat`, `record.bat`, `callwatch.bat` | Instalar y lanzar |
 

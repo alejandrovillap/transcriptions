@@ -22,13 +22,13 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 - [x] **F** · `Glosario.md` por proyecto alimenta el reconocimiento, la versión anotada y la minuta (aa038c1).
 - [x] Anotar, Minuta y Preguntar trabajan en la carpeta del proyecto en el vault si no hay otra configurada.
 
-### Fase 2 · un índice, dos usos (siguiente)
+### Fase 2 · un índice, dos usos (hecha)
 - [x] Revisado el «conocimiento del proyecto» del autor (2026-12-18): hechos por sesión con etiquetas, resumen y una carpeta de conocimiento que el Beautify lee completa (hasta 120 K caracteres, sin búsqueda). No tiene «preguntar a todas las reuniones». Se adopta lo útil sin su reorganización de proyectos en carpetas.
 - [x] **Paso 1 · Resumen y hechos por sesión** (2026-12-18, `insights.py`): pestañas Resumen y Hechos, solos tras la versión final. 1 h de llamada ≈ $0.29 en total.
-- [ ] **Paso 2 · Índice local de los hechos** de todas las sesiones del proyecto (son la unidad natural del índice: cortos, con persona, hora y etiquetas). Elegir el modelo de embeddings multilingüe para CPU.
-- [ ] Índice semántico **local** de las notas del vault (minutas y glosario), actualizado al archivar cada minuta. Falta elegir el modelo multilingüe (es/en) que corra en CPU.
-- [ ] **B** · Los avisos NEW / CONFIRMS / UPDATES buscan en ese índice y citan la reunión y la fecha en «Prior view». Desde 46b5352, Anotar usa por defecto la **generación directa** (sin herramientas): ya no lee el vault por su cuenta y solo recibe el glosario y las 2 minutas más recientes de `docs/`. B tiene que meter en su prompt los fragmentos que devuelva el índice (solo el modo agente sigue usando grep en el vault).
-- [ ] **E** · «Pregúntale a todas tus reuniones»: Preguntar responde sobre todo el historial del proyecto, con citas a reunión y minuto.
+- [x] **Paso 2 · Índice local** (2026-12-18, `memindex.py`): un registro por hecho y por sección del resumen de cada sesión, con *multilingual-e5-small* en la CPU. Se actualiza solo y cruza idiomas (pregunta en español, hechos en inglés).
+- [x] ~~Índice de las notas del vault~~: reemplazado por el índice de hechos y resúmenes, que son más precisos y ya traen persona, hora y etiquetas. El glosario sigue yendo completo en cada prompt.
+- [x] **B** (2026-12-18) · La generación directa recibe hasta 30 hechos de reuniones **anteriores** relacionados con la transcripción (se buscan con 12 fragmentos de ella), y los avisos citan reunión y fecha. Antes: los avisos NEW / CONFIRMS / UPDATES buscan en ese índice y citan la reunión y la fecha en «Prior view». Desde 46b5352, Anotar usa por defecto la **generación directa** (sin herramientas): ya no lee el vault por su cuenta y solo recibe el glosario y las 2 minutas más recientes de `docs/`. B tiene que meter en su prompt los fragmentos que devuelva el índice (solo el modo agente sigue usando grep en el vault).
+- [x] **E** (2026-12-18) · «Pregúntale a todas tus reuniones»: cada pregunta de Preguntar lleva los 12 registros más parecidos de todo el proyecto, y la respuesta cita la reunión, la fecha y el minuto. Probado: 28 s, sin herramientas.
 
 ### Fase 3 · que trabaje por ti
 - [ ] **G** · `Estado.md` por proyecto que se reescribe tras cada minuta: decisiones vigentes, acuerdos abiertos, riesgos y próximos pasos.
@@ -67,7 +67,7 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 ### Decisiones pendientes
 - [ ] **Respaldo del vault**: hoy es un git local sin remoto, y si el disco falla se pierde todo. Opciones: un remoto privado, una copia cifrada o OneDrive (que sube los datos a la nube).
-- [ ] **Modelo de embeddings** para la fase 2 (multilingüe, CPU, tamaño razonable).
+- [x] **Modelo de embeddings** (2026-12-18): `intfloat/multilingual-e5-small` (384 dimensiones, ~470 MB, CPU, transformers + torch ya instalados).
 
 ### Limpieza
 - [x] Sesión `20261019_171338.diarized` del proyecto `test`, creada por el `rediarize.py` anterior: se conserva tal cual porque contiene la segunda grabación de prueba (decidido 2026-10-23). El `rediarize.py` actual ya no crea sesiones así.
@@ -80,7 +80,8 @@ Estados: **[ ]** pendiente · **[~]** en curso · **[x]** hecho.
 
 | Fecha | Commit | Qué |
 |---|---|---|
-| 2026-12-18 | (este) | Resumen y hechos de cada sesión (adaptado de *knowledge & facts* del autor) |
+| 2026-12-18 | (este) | Memoria del proyecto: índice local, Preguntar a todas las reuniones, versión anotada con reuniones anteriores (fase 2) |
+| 2026-12-18 | 5862b97 | Resumen y hechos de cada sesión (adaptado de *knowledge & facts* del autor) |
 | 2026-12-18 | 87333b0 | Grabar pregunta si continuar la sesión elegida; «Final + minuta» al detener desde la interfaz |
 | 2026-12-18 | ae852a4 | Pruebas del banco de voces adaptadas a esta versión (30 pasan) |
 | 2026-12-18 | 70419ee | Banco de voces (quién es quién) del autor, adaptado; captura autónoma de la pantalla compartida; mover sesión con sus voces |

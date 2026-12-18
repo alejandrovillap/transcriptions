@@ -117,6 +117,17 @@ def build_prompt(spec: dict) -> str:
         parts.append("## SPEAKERS RECOGNIZED BY VOICE (the [Speaker N] numbers of the transcript, matched "
                      "against the project's voice bank). Use these names for those speakers; 'confirmed' and "
                      "'sure' ones are reliable, 'probably' ones need support from the content.\n" + voices)
+    try:
+        import memindex       # phase 2: local index of the project's earlier meetings
+        prior = memindex.prior_block(project, sid, text)
+    except Exception:
+        prior = ""
+    if prior:
+        parts.append("## PRIOR KNOWLEDGE FROM EARLIER MEETINGS OF THIS PROJECT (local search over their facts and "
+                     "summaries; this is your source for the callouts). Use it to decide NEW / CONFIRMS / UPDATES: "
+                     "CONFIRMS when this meeting repeats or agrees with an item, UPDATES when it changes it, NEW when "
+                     "nothing here covers it. In the \"Prior view\" line name the meeting, its date and time exactly "
+                     "as given below. Never invent prior knowledge.\n" + prior)
     if minutes_txt:
         parts.append("## EARLIER MINUTES OF THIS PROJECT (only for names, roles and context)\n" + minutes_txt)
     parts.append("## SCREENSHOTS (time, exact src to use, OCR text)\n" + ("\n".join(shots) or "(none)"))

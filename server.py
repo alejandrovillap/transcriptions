@@ -34,6 +34,7 @@ from fastapi.staticfiles import StaticFiles
 import beautify
 import minutes_api   # Windows build: formal minutes (minutes.py)
 import insights_api  # Windows build: facts and summary of a session (insights.py)
+import memindex      # Windows build: local index of the project's meetings (phase 2)
 import audio_api     # Windows build: audio device list (audio_sources.py)
 import downloads_api # Windows build: transcript / annotated / minutes downloads
 import beautify_direct # Windows build: Beautify in one generation (no agent)
@@ -754,6 +755,7 @@ class ChatManager:
 
         try:
             prompt = self._prompt(project, sid, data, question)
+            prompt += await asyncio.to_thread(memindex.ask_block, project, sid, question)   # Windows build: project memory
             cmd = claude_cli.build_command(
                 settings["chat_model"], ["Read", "Glob", "Grep", "mcp__claude-context"],
                 [S.project_dir(project).resolve()], resume=data["claude_session"], append_system=CHAT_SYSTEM)

@@ -77,6 +77,11 @@ async def _run(job: dict):
                              on_step=lambda t: step(job, t), on_chars=chars,
                              register_proc=lambda p: procs.__setitem__(key, p))
         job.update(status="done", cost=r["cost"], count=r["count"])
+        try:                                     # the project memory index learns it now, not at the next question
+            import memindex
+            await asyncio.to_thread(memindex.update, job["project"])
+        except Exception as e:
+            print(f"[memory] index update failed for {job['project']}: {e}")
         step(job, "Listo")
     except Exception as e:
         if job.get("_cancelled"):

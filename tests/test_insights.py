@@ -100,3 +100,36 @@ def test_auto_after_final_only(monkeypatch):
         await asyncio.sleep(0.01)
     asyncio.run(go2())
     assert started == []
+
+
+def test_memory_index_entries_and_prior(monkeypatch):
+    import numpy as np
+    import memindex as M
+    project = "Mem"
+    for sid, fact in (("20261220_100000", "El presupuesto se aprobó en 50 mil"), ("20261221_100000", "Se pospone el piloto")):
+        d = S.session_dir(project, sid)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "facts.md").write_text(f"## 1. Tema\n\n### [F01] {fact}\n- **Speaker:** Ana (X)\n- **Timestamp:** `10:00:05`\n"
+                                    f"- **Statement:** {fact}.\n- **Tags:** `#type/decision` `#topic/budget`\n", encoding="utf-8")
+    old = S.session_dir(project, "20261101_100000")          # before memory_since: left out
+    old.mkdir(parents=True, exist_ok=True)
+    (old / "facts.md").write_text("### [F01] Viejo\n- **Statement:** viejo.\n", encoding="utf-8")
+
+    def fake_embed(texts, kind="passage", batch=16):     # deterministic: one dim per known word
+        words = ["presupuesto", "piloto", "viejo"]
+        v = np.array([[1.0 if w in t.lower() else 0.01 for w in words] + [0.0] * (M.DIM - 3) for t in texts], np.float32)
+        return v / np.linalg.norm(v, axis=1, keepdims=True)
+    monkeypatch.setattr(M, "embed", fake_embed)
+    monkeypatch.setattr(S, "load_settings", lambda: {})
+    r = M.update(project)
+    assert r == {"entries": 2, "sessions": 2, "changed": 2}
+    assert M.update(project)["changed"] == 0
+    hits = M.search(project, "¿y el presupuesto?")
+    assert hits[0]["ref"] == "F01" and hits[0]["sid"] == "20261220_100000"
+    assert "10:00:05" in M.cite(hits[0]) and "presupuesto" in M.ask_block(project, "x", "presupuesto")
+    # Beautify of the later meeting sees the earlier one, never itself or later ones
+    assert "presupuesto" in M.prior_block(project, "20261221_100000", "[10:00:00] [Ana] el presupuesto")
+    assert M.prior_block(project, "20261220_100000", "[10:00:00] [Ana] el presupuesto") == ""
+    # a deleted facts file leaves the index
+    (S.session_dir(project, "20261221_100000") / "facts.md").unlink()
+    assert M.update(project)["entries"] == 1
